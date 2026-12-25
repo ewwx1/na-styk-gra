@@ -39,7 +39,7 @@ export class Engine {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.autoClear = true; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false;
     this.cam = new THREE.PerspectiveCamera(62, 1, 0.15, 3600);
-    this.uniforms = { uT: { value: 0 }, uH: { value: 800 }, uShN: { value: 62 }, uCarP: { value: new THREE.Vector3() }, uCarD: { value: new THREE.Vector2(0, 1) } };
+    this.uniforms = { uT: { value: 0 }, uH: { value: 800 }, uShN: { value: 62 }, uCut: { value: 0.05 }, uCarP: { value: new THREE.Vector3() }, uCarD: { value: new THREE.Vector2(0, 1) } };
     this.mode = 'menu'; this.view = 0; this.stick = false; this.gx = this.gz = this.look = 0; this.time = 0; this.acc = 0; this.shake = 0; this.q = { scale: 1, shadow: 2048, samples: 4, blur: 1, auto: true };
     this.input = () => NOIN; this.on = () => {}; this.ghost = null; this.rec = []; this.slow = this.good = this.top = 0; this.frames = { n: 0, t: 0, ms: 16 };
     this.cp = new THREE.Vector3(); this.ct = new THREE.Vector3(); this.cy = 0; this.lift = 0; this.fov = 62; this.orbit = 0.8;
@@ -113,22 +113,22 @@ export class Engine {
 
   // poziom jakości: 0 = wszystko, kolejne wyłączają to, co kosztuje najwięcej w stosunku do efektu
   quality(i = this.step0 || 0, dyn = 1) {
-    this.dyn = dyn; this.bad = this.probe = null; this.stuck = false; this.step0 = i = Math.max(0, Math.min(STEPS.length - 1, i)); this.settle = 1; const [scale, samples, shadow, near, grass, ao, bloom, dpr] = STEPS[i], q = this.q; Object.assign(q, { scale, samples, dpr });
+    this.dyn = dyn; this.bad = this.probe = null; this.stuck = false; this.step0 = i = Math.max(0, Math.min(STEPS.length - 1, i)); this.settle = 1; const [scale, samples, shadow, near, grass, ao, bloom, dpr] = STEPS[i], q = this.q; Object.assign(q, { scale, samples, dpr, taa: samples > 0 && !this.noTaa });
     if (this.sun && q.shadow !== shadow) { this.sun.shadow.mapSize.set(shadow, shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; } q.shadow = shadow; if (this.post) { this.post.ao = !!ao; this.post.bloom = !!bloom; this.post.blur = q.blur; }
     if (this.tex) for (const t of [this.tex.albedo, this.tex.normal]) this.sharp(t, i ? 4 : 8);
-    if (this.forest) { this.forest.near = near; this.uniforms.uShN.value = near; this.forest.last = null; this.forest.far.material.uniforms.uCut.value = samples ? 0.05 : 0.5; this.props.far = near; this.grass.density(grass); this.stones.density(grass >= 0.5 ? 1 : 0); } this.resize();
+    if (this.forest) { this.forest.near = near; this.uniforms.uShN.value = near; this.forest.last = null; this.uniforms.uCut.value = samples && !q.taa ? 0.05 : 0.5; this.props.far = near; this.grass.density(grass); this.stones.density(grass >= 0.5 ? 1 : 0); } this.resize();
   }
   // Filtr ukośny podłoża. Ustawiany wprost, bo zmiana przez three.js wysyłałaby całą teksturę od nowa.
   sharp(t, n) { if (t.anisotropy === n) return; t.anisotropy = n; const gl = this.r.getContext(), x = gl.getExtension('EXT_texture_filter_anisotropic'), id = this.r.properties.get(t).__webglTexture; if (!x || !id) return; this.r.state.bindTexture(gl.TEXTURE_2D_ARRAY, id); gl.texParameterf(gl.TEXTURE_2D_ARRAY, x.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(n, this.r.capabilities.getMaxAnisotropy())); }
   resize() {
-    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, d = Math.min(devicePixelRatio || 1, this.q.dpr || 1.75); this.W = w; this.H = h;
-    this.r.setPixelRatio(d); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const s0 = Math.max(d * this.q.scale, this.step0 ? 0 : 1.3), s = s0 * (this.dyn || 1); this.full = s0; this.dens = s; // najwyższy poziom na zwykłym ekranie liczy obraz z zapasem 30% w każdą stronę
-    this.uniforms.uH.value = h * s; if (this.post) { this.post.size(w * s, h * s, this.q.samples); this.post.mat.uniforms.uUp.value = s < d ? 1 : 0; }
+    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, d0 = Math.min(devicePixelRatio || 1, this.q.dpr || 1.75), k = this.q.taa && this.dyn < 0.72 ? 0.8 : 1, d = d0 * k; this.W = w; this.H = h; this.later = false; // przy małej gęstości także ekran końcowy ma 80% rozmiaru: obróbka jest tańsza o jedną trzecią, a złożone klatki i tak mają więcej szczegółów niż jedna
+    this.r.setPixelRatio(d); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const s0 = Math.max(d0 * this.q.scale, this.step0 || this.q.taa ? 0 : 1.3), s = s0 * (this.dyn || 1); this.full = s0; this.dens = s; // najwyższy poziom na zwykłym ekranie liczy obraz z zapasem 30% w każdą stronę
+    this.uniforms.uH.value = h * s; if (this.post) { this.post.size(w * s, h * s, this.q.taa ? 0 : this.q.samples, this.q.taa ? [w * d, h * d] : null); this.post.mat.uniforms.uUp.value = s < d && !this.q.taa ? 1 : 0; }
   }
 
   frame(dt, now) {
-    if (this.loading || !this.scene) return; dt = Math.min(dt, 0.1); this.time += dt; this.uniforms.uT.value = this.time % 3600;
-    if (this.mode === 'garage') { this.garage.frame(dt); this.post.blur = 0; this.post.mat.uniforms.uHit.value = 0; this.post.mat.uniforms.uMn.value = 0; this.r.info.reset(); this.post.render(this.garage.scene, this.garage.cam, dt); this.pace(dt); return; }
+    if (this.loading || !this.scene) return; if (this.later) this.resize(); dt = Math.min(dt, 0.1); this.time += dt; this.uniforms.uT.value = this.time % 3600;
+    if (this.mode === 'garage') { this.garage.frame(dt); this.post.blur = 0; this.post.mat.uniforms.uHit.value = 0; this.post.mat.uniforms.uMn.value = 0; this.r.info.reset(); this.shoot(this.garage.scene, this.garage.cam, dt, null); this.pace(dt); return; }
     if (this.mode !== 'pause') this.sim(dt);
     // w pauzie obraz stoi, więc wystarcza kilka klatek na sekundę
     if (this.mode === 'pause') { if ((this.idle = (this.idle || 0) + dt) < 0.2) return; this.idle = 0; }
@@ -243,7 +243,7 @@ export class Engine {
 
   draw(dt) {
     const sp = this.car.speed, u = this.post.mat.uniforms, b = this.beam; if (b) { const e = b.target.position, k = 0.22; u.uLamp.value.set(lerp(b.position.x, e.x, k), lerp(b.position.y, e.y, k), lerp(b.position.z, e.z, k), 0.22); } else u.uLamp.value.w = 0; this.post.blur = this.q.blur * (this.mode === 'menu' ? 0 : 0.42); u.uHit.value = this.shake > 0.3 ? (this.shake - 0.3) * 0.7 : 0;
-    u.uMn.value = this.post.nMist; this.r.info.reset(); this.post.render(this.scene, this.cam, dt); this.tracks.flush(); this.pace(dt);
+    u.uMn.value = this.post.nMist; this.r.info.reset(); this.shoot(this.scene, this.cam, dt, this.mesh.chassis.matrixWorld); this.tracks.flush(); this.pace(dt);
   }
   // Najpierw spada gęstość obrazu, a trawa, cienie i światło zostają. Reaguje dopiero po dwóch wolnych pomiarach z rzędu, bo pojedyncze
   // przycięcie robi też sama przeglądarka. Skacze od razu do wartości, która powinna wystarczyć, żeby nie zmieniać rozmiaru obrazu co chwilę.
@@ -251,7 +251,7 @@ export class Engine {
   // poziom i gęstość, z których gra już raz spadła, są w tej sesji zamknięte.
   adapt(ms) {
     if (ms > 17.8) {
-      this.good = 0; if (++this.slow < 2 && ms < 40) return; this.slow = 0; const low = Math.min(1, Math.max(0.6, 0.7 / this.full)), p = this.probe; this.probe = null;
+      this.good = 0; if (++this.slow < 2 && ms < 40) return; this.slow = 0; const low = this.low(), p = this.probe; this.probe = null;
       if (p && ms > p.ms * 0.95) { this.stuck = true; this.density(p.dyn); }
       else if (!this.stuck && this.dyn > low + 0.01) { this.bad = Math.min(this.bad ?? 9, this.dyn); this.probe = { ms, dyn: this.dyn }; this.density(Math.max(low, this.dyn * clamp(Math.sqrt(15.6 / ms), 0.6, 0.94))); return; }
       if (this.q.auto && ms > 21 && this.step0 < STEPS.length - 1) { this.top = this.step0 + 1; this.quality(this.step0 + (ms > 40 ? 2 : 1)); this.on('quality', this.step0); } return;
@@ -260,10 +260,28 @@ export class Engine {
     if (this.dyn < 1) { const n = Math.min(1, this.dyn * 1.1); if (n < (this.bad ?? 9) * 0.98) this.density(n); return; }
     if (this.q.auto && this.step0 > this.top) { this.quality(this.step0 - 1); this.on('quality', this.step0); }
   }
-  density(n) { this.dyn = n; this.settle = 1; this.resize(); this.on('density', { level: this.step0, dyn: n }); }
+  // Zmiana rozmiaru czyści ekran, więc czeka na początek następnej klatki, żeby nie mignął czarny obraz
+  density(n) { this.dyn = n; this.settle = 1; this.later = true; this.on('density', { level: this.step0, dyn: n }); }
+  low() { return Math.min(1, this.q.taa ? Math.max(0.5, 0.62 / this.full) : Math.max(0.6, 0.7 / this.full)); }
+  // Rysuje klatkę i co ósmą mierzy zegarem karty graficznej. Sam licznik klatek nie wystarcza: przy 60 kl./s nie widać, ile zapasu zostało.
+  shoot(scene, cam, dt, root) {
+    const gl = this.r.getContext(), G = (this.gpu ||= { x: gl.getExtension('EXT_disjoint_timer_query_webgl2'), n: 0, t: 0, k: 0, ms: 0 }), X = G.x; let q = null;
+    if (X && G.q && gl.getQueryParameter(G.q, gl.QUERY_RESULT_AVAILABLE)) { const ms = gl.getQueryParameter(G.q, gl.QUERY_RESULT) / 1e6; if (!gl.getParameter(X.GPU_DISJOINT_EXT) && ms > 0.2 && ms < 200) { G.t += ms; G.k++; } gl.deleteQuery(G.q); G.q = null; }
+    if (X && !G.q && !(++G.n & 7)) gl.beginQuery(X.TIME_ELAPSED_EXT, q = G.q = gl.createQuery());
+    this.post.render(scene, cam, dt, root); if (q) gl.endQuery(X.TIME_ELAPSED_EXT);
+  }
+  // Dobiera gęstość obrazu do czasu karty. Celuje w 12,5 ms, bo klatka przy 60 kl./s trwa 16,7 ms i musi zostać miejsce na resztę strony.
+  // W dół reaguje od razu, w górę dopiero po kilku spokojnych pomiarach i nigdy do gęstości, która już raz była za ciężka.
+  tune(gpu, ms) {
+    const low = this.low(), to = (goal) => this.dyn * Math.sqrt(Math.max(0.3, (goal / gpu - 0.35) / 0.65)); if ((this.age = (this.age || 0) + 1) > 45) { this.age = 0; this.bad = null; }
+    if (gpu > 14.8 || (ms > 17.8 && gpu > 12)) { if (this.dyn <= low + 0.01) return ms <= 17.8; this.good = 0; this.bad = this.dyn; this.age = 0; this.density(Math.max(low, Math.min(this.dyn * 0.94, to(12.5)))); return true; }
+    if (ms > 21) { this.stuck = true; return false; } // karta ma zapas, więc ogranicza procesor: mniejsza gęstość nic by nie dała
+    if (gpu >= 10.8 || ms > 17.8) { this.good = 0; return true; } if (this.dyn >= 1) return false;
+    if (++this.good < 4) return true; this.good = 0; const n = Math.min(1, this.dyn * 1.15, to(12), (this.bad ?? 9) * 0.96); if (n > this.dyn * 1.03) this.density(n); return true;
+  }
   // samoczynne dopasowanie rozdzielczości do wydajności
   pace(dt) {
-    const f = this.frames; if (dt < 0.09) { f.t += dt; f.n++; } if (f.t > 1.4) { f.ms = (f.t / f.n) * 1000; f.n = f.t = 0; if (!this.loading && (this.mode === 'race' || this.mode === 'finish' || this.mode === 'menu' || this.mode === 'garage') && !document.hidden) { if (this.settle) this.settle--; else this.adapt(f.ms); } }
+    const f = this.frames; if (dt < 0.09) { f.t += dt; f.n++; } if (f.t > 1.4) { f.ms = (f.t / f.n) * 1000; f.n = f.t = 0; if (!this.loading && (this.mode === 'race' || this.mode === 'finish' || this.mode === 'menu' || this.mode === 'garage') && !document.hidden) { const G = this.gpu, gpu = G?.k ? G.t / G.k : 0; if (G) { G.t = G.k = 0; if (gpu) G.ms = gpu; } if (this.settle) this.settle--; else if (!(gpu && this.q.taa && this.tune(gpu, f.ms))) this.adapt(f.ms); } }
   }
 }
 export { MAPS, CARS, total, makeBot, THREE };

@@ -41,7 +41,7 @@ export function terrainMaterial(T, L, field, uniforms, tex) {
         mat2 R=mat2(.766,.643,-.643,.766); vec2 u2=R*P/(tile*2.63)+.37; vec2 d2=R*du/2.63,e2=R*dv/2.63; vec3 c2=textureGrad(uAlb,vec3(u2,i),d2,e2).rgb,n2=textureGrad(uNrm,vec3(u2,i),d2,e2).rgb;
         c=mix(c,c2,br); n.xy=n.xy*2.-1.; vec2 q=n2.xy*2.-1.; q=vec2(q.x*.766+q.y*.643,-q.x*.643+q.y*.766); n.xy=mix(n.xy,q,br); n.z=mix(n.z,n2.z,br); }`)
       .replace('#include <color_fragment>', `
-      { vec2 P=vW.xz, dx=dFdx(P)*.75, dy=dFdy(P)*.75; vec2 fu=(P-uMin)/uSize; vec4 f=texture2D(uField,fu); float d=f.r, hw=f.g, ad=abs(d); farSh=texture2D(uFarSh,fu).r;
+      { vec2 P=vW.xz, dx=dFdx(P)*.5, dy=dFdy(P)*.5; vec2 fu=(P-uMin)/uSize; vec4 f=texture2D(uField,fu); float d=f.r, hw=f.g, ad=abs(d); farSh=texture2D(uFarSh,fu).r;
         vec4 n1=texture2D(uN,P/83.), n2=texture2D(uN,P/17.), n3=texture2D(uN,P/4.3); float dist=length(vW-cameraPosition);
         float a=atan(f.a,f.b)/6.28318, lod=clamp(log2(dist*.055),0.,6.); float st=textureLod(uN,vec2(d*.19+.3,a*4.),lod).r, st2=textureLod(uN,vec2(d*.47+.1,a*7.),lod).g;
         float br=clamp(.32+(n2.g-.5)*1.3,.0,1.), steep=1.-normalize(vWN).y, wob=(n1.r-.5)*1.1;

@@ -23,7 +23,7 @@ export function groundMaterial(L, field, uniforms, tex) {
       // płytki z fugą: x = odcień kamienia, y = fuga, zw = nachylenie; z daleka przechodzą w średnią
       vec4 slab(vec2 P,vec2 sz,float gap,float fw){ vec2 u=P/sz; u.x+=.5*mod(floor(u.y),2.); vec2 i=floor(u),f=(fract(u)-.5)*sz,q=sz*.5-abs(f); float d=min(q.x,q.y),k=smoothstep(sz.y*.55,sz.y*.12,fw); return vec4(mix(.5,h21(i),k),(1.-smoothstep(gap,gap+max(.012,fw),d))*k,-f/sz*smoothstep(sz.y*.3,0.,d)*k); }`)
       .replace('#include <color_fragment>', `
-      { vec2 P=vW.xz,dx=dFdx(P)*.75,dy=dFdy(P)*.75; float fw=max(length(dx),length(dy))*1.3; vec2 fu=(P-uMin)/uSize; vec4 f=texture2D(uField,fu); farSh=texture2D(uFarSh,fu).r; float deck=step(.5,vInfo.y); f=mix(f,vec4(-5.,6.,1.,0.),deck); farSh=max(farSh,deck);
+      { vec2 P=vW.xz,dx=dFdx(P)*.5,dy=dFdy(P)*.5; float fw=max(length(dx),length(dy))*1.3; vec2 fu=(P-uMin)/uSize; vec4 f=texture2D(uField,fu); farSh=texture2D(uFarSh,fu).r; float deck=step(.5,vInfo.y); f=mix(f,vec4(-5.,6.,1.,0.),deck); farSh=max(farSh,deck);
         float e=f.r,hw=f.g,ad=max(0.,e+hw); vec4 n1=texture2D(uN,P/83.),n2=texture2D(uN,P/17.),n3=texture2D(uN,P/4.3); float dist=length(vW-cameraPosition),steep=1.-normalize(vWN).y,br=clamp(.32+(n2.g-.5)*1.3,0.,1.);
         float grav=smoothstep(.35,.65,f.a),cob=smoothstep(.35,.65,-f.a),city=smoothstep(.42,.58,f.b),AA=max(.03,fw); vec3 c=vec3(0.),n=vec3(0.,0.,1.),q1,q2;
         float ed=mix(e,e+(n2.g-.5)*1.3+(n3.r-.5)*.8,max(grav,(1.-city)*.55)); float road=1.-smoothstep(-AA,AA+grav*.45,ed),pave=(1.-road)*city;

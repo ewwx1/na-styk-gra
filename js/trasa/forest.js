@@ -122,7 +122,7 @@ export class Forest {
   fade(s) { s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n { float nd=length(vViewPosition); if(nd<5.5){ float dd=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); if(dd>smoothstep(1.6,5.5,nd)) discard; } }'); }
   leafMaterial(uniforms) {
     const m = new THREE.MeshLambertMaterial({ map: this.tex.leaf, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true }), L = this.L, W = this.W;
-    m.onBeforeCompile = (s) => { s.uniforms.uT = uniforms.uT; this.sway(s, 1); this.fade(s); leafLight(s, L, W); };
+    m.onBeforeCompile = (s) => { s.uniforms.uT = uniforms.uT; this.sway(s, 1); this.fade(s); leafLight(s, L, W); solid(s, uniforms.uCut); };
     return m;
   }
   make(g, bm, lm, dm, list, sink, t, cap = 340, lim = 0) {
@@ -149,7 +149,7 @@ export class Forest {
   impostors(lists, uniforms) {
     const G = this.kinds, S = 480, tiles = new Map(), L = this.L, W = this.W;
     lists.forEach((l, t) => { if (t > 3 || !G[t]) return; l.forEach((q, j) => { const key = Math.floor(q.x / S) + ',' + Math.floor(q.z / S); let c = tiles.get(key); if (!c) tiles.set(key, (c = { a: [], b: [], y0: 1e9, y1: -1e9, x: (Math.floor(q.x / S) + 0.5) * S, z: (Math.floor(q.z / S) + 0.5) * S })); const h = 0.86 + hash2(j, t, 6) * 0.3, k = 0.82 + hash2(j, t, 8) * 0.34; c.a.push(q.x, q.y - 0.12, q.z, q.r); c.b.push(G[t].w * q.sc * (0.92 + q.v * 0.2), G[t].h * q.sc * h, t, k); c.y0 = Math.min(c.y0, q.y); c.y1 = Math.max(c.y1, q.y + 24); }); });
-    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: { uC: { value: this.rtC.texture }, uNm: { value: this.rtN.texture }, uCam: { value: new THREE.Vector3() }, uNear: { value: this.near }, uCut: { value: 0.05 } },
+    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: { uC: { value: this.rtC.texture }, uNm: { value: this.rtN.texture }, uCam: { value: new THREE.Vector3() }, uNear: { value: this.near }, uCut: uniforms.uCut },
       vertexShader: `attribute vec4 aP,aQ; uniform vec3 uCam; uniform float uNear; varying vec2 vU; varying float vR,vK,vH; varying vec3 vFogP;
         void main(){ vec3 d=cameraPosition-aP.xyz; vec2 c=normalize(d.xz); float dn=length(uCam.xz-aP.xz); float hide=step(dn,uNear); vec3 r=vec3(c.y,0.,-c.x); float ang=atan(c.x,c.y)-aP.w; float k=mod(floor(ang/6.2831853*8.+.5),8.); vR=aP.w; vK=aQ.w; vH=position.y;
           vec3 p=aP.xyz+r*position.x*aQ.x+vec3(0.,position.y*aQ.y,0.); vU=vec2((k+clamp(position.x+.5,.01,.99))/8.,(aQ.z+clamp(position.y,.004,.996))/4.); vec4 mv=viewMatrix*vec4(p,1.); vFogP=mv.xyz; gl_Position=projectionMatrix*mv; if(hide>.5) gl_Position=vec4(2.,2.,2.,1.); }`,
@@ -160,7 +160,7 @@ export class Forest {
         void main(){ vec4 t=texture2D(uC,vU); vec2 dx=dFdx(vU*2048.),dy=dFdy(vU*2048.); float lod=.5*log2(max(dot(dx,dx),dot(dy,dy))); float a=t.a*(1.+max(0.,lod)*.22); a=clamp((a-.45)/max(fwidth(a),.08)+.5,0.,1.); if(a<uCut) discard;
           vec3 al=t.rgb*t.rgb/max(t.a*t.a,.2); vec3 n=texture2D(uNm,vU).rgb*2.-1.; float s=sin(vR),c=cos(vR); n=normalize(vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c)); vec3 S=${v3s(L.sun)}; vec3 v=normalize((vec4(vFogP,0.)*viewMatrix).xyz);
           float nl=dot(n,S); float sh=mix(.12,1.,smoothstep(.15,.85,vH))*SH; float dif=max(0.,nl*.88+.12)*.318; float tr=pow(max(0.,dot(v,S)),3.)*.16+max(0.,-nl)*.05; vec3 amb=mix(${v3s(L.ambBot)},${v3s(L.ambTop)},n.y*.5+.5)*mix(.45,${W ? '1.05' : '.95'},vH);
-          vec3 col=al*vK*(${v3s(L.sunRGB)}*(dif+tr${W ? '*.3' : ''})*sh+amb); gl_FragColor=vec4(airLight(col,vFogP),a); }` });
+          vec3 col=al*vK*(${v3s(L.sunRGB)}*(dif+tr${W ? '*.3' : ''})*sh+amb); gl_FragColor=vec4(airLight(col,vFogP),uCut>.2?1.:a); }` });
     const o = new THREE.Group(); o.material = m;
     for (const c of tiles.values()) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(c.a), 4)); g.setAttribute('aQ', new THREE.InstancedBufferAttribute(new Float32Array(c.b), 4)); g.instanceCount = c.a.length / 4; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.x, (c.y0 + c.y1) / 2, c.z), Math.hypot(S * 0.71 + 6, (c.y1 - c.y0) / 2)); const q = new THREE.Mesh(g, m); q.matrixAutoUpdate = false; o.add(q); }
     return o;
@@ -187,6 +187,8 @@ export class Forest {
   dispose() { this.rtC.dispose(); this.rtN.dispose(); this.rtS?.dispose(); this.depth.dispose(); for (const g of this.kinds) if (g) { g.bark.dispose(); g.leaf?.dispose(); } }
 }
 // światło przechodzące przez liście i kompensacja alfy w mipmapach
+// Bez MSAA przezroczystość liścia nie zamienia się w pokrycie próbek, a w obrazie zostawałaby udawana maska własnego auta: listek albo jest, albo go nie ma
+const solid = (s, uCut) => { s.uniforms.uCut = uCut; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uCut;').replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if(uCut>.2){ if(diffuseColor.a<.5) discard; diffuseColor.a=1.; }'); };
 export function leafLight(s, L, W, far = false) {
   s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n { vec2 dx=dFdx(vMapUv*2048.),dy=dFdy(vMapUv*2048.); diffuseColor.a*=1.+max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))))*.13; }${far ? '' : `\n { vec3 P=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz; float cn=sin(P.x*2.9+sin(P.y*2.3+P.z)*1.4)*sin(P.y*3.3+sin(P.z*2.6)*1.3)*sin(P.z*3.1+sin(P.x*2.2+P.y)*1.5); float ck=clamp(.92+cn*.62,.42,1.5); diffuseColor.rgb*=ck; }`}`)
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n { vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))); normal=normalize(vNormal); fn*=sign(dot(fn,normal)+1e-4); normal=normalize(normal+fn*.55); nonPerturbedNormal=normal; }')
@@ -242,7 +244,7 @@ export class Grass extends Cells {
     const slots = (2 * this.R + 1) ** 2, N = slots * this.K; for (let i = slots - 1; i >= 0; i--) this.free.push(i); g.setAttribute('aV', new THREE.InstancedBufferAttribute(this.av = new Float32Array(N), 1));
     const m = new THREE.MeshLambertMaterial({ map: tex.leaf, alphaTest: 0.34, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true }), far = ((this.R - 0.3) * this.S).toFixed(1), dead = T.winter;
     m.defines = { ...m.defines, FARSH: 1 };
-    m.onBeforeCompile = (s) => { s.uniforms.uT = uniforms.uT; s.uniforms.uFarSh = uniforms.uFarSh; s.uniforms.uShN = uniforms.uShN; s.uniforms.uMin = { value: field.userData.min }; s.uniforms.uSize = { value: field.userData.size }; leafLight(s, L, T.winter);
+    m.onBeforeCompile = (s) => { s.uniforms.uT = uniforms.uT; s.uniforms.uFarSh = uniforms.uFarSh; s.uniforms.uShN = uniforms.uShN; s.uniforms.uMin = { value: field.userData.min }; s.uniforms.uSize = { value: field.userData.size }; leafLight(s, L, T.winter); solid(s, uniforms.uCut);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform vec2 uMin,uSize; attribute float aV; varying vec2 vFS;').replace('#include <uv_vertex>', '#include <uv_vertex>\n { float q=mod(aV,4.); vMapUv=vec2((q+.004+vMapUv.x*.992)/4.,.002+vMapUv.y*.246); }')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec3 ip=instanceMatrix[3].xyz; vFS=(ip.xz-uMin)/uSize; float dd=length(ip.xz-cameraPosition.xz); transformed*=smoothstep(${far},${(far * 0.62).toFixed(1)},dd)*.999+.001; float w=position.y*position.y; float ph=ip.x*.6+ip.z*.4; transformed.xz+=vec2(sin(uT*1.9+ph)+sin(uT*3.7+ph*2.3)*.4,cos(uT*1.6+ph))*w*.16; }`);
