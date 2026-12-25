@@ -22,7 +22,7 @@ export function groundMaterial(L, field, uniforms, tex) {
       float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       void lay(float i,vec2 P,float tile,vec2 dx,vec2 dy,float br,out vec3 c,out vec3 n){ vec2 u=P/tile; vec3 a=vec3(u,i); vec2 du=dx/tile,dv=dy/tile; c=textureGrad(uAlb,a,du,dv).rgb; n=textureGrad(uNrm,a,du,dv).rgb; mat2 R=mat2(.766,.643,-.643,.766); vec2 u2=R*P/(tile*2.63)+.37; vec2 d2=R*du/2.63,e2=R*dv/2.63; vec3 c2=textureGrad(uAlb,vec3(u2,i),d2,e2).rgb,n2=textureGrad(uNrm,vec3(u2,i),d2,e2).rgb; c=mix(c,c2,br); n.xy=n.xy*2.-1.; vec2 q=n2.xy*2.-1.; q=vec2(q.x*.766+q.y*.643,-q.x*.643+q.y*.766); n.xy=mix(n.xy,q,br); n.z=mix(n.z,n2.z,br); }
       // jedno zdjęcie powierzchni ułożone wzdłuż ulicy: c barwa, n nachylenie i szorstkość
-      const mat2 KR=mat2(.94,.34,-.34,.94); void one(float i,vec2 P,float tile,vec2 dx,vec2 dy,out vec3 c,out vec3 n){ vec3 a=vec3(P*KR/tile,i); vec2 du=dx*KR/tile,dv=dy*KR/tile; c=textureGrad(uAlb,a,du,dv).rgb; n=textureGrad(uNrm,a,du,dv).rgb; n.xy=KR*(n.xy*2.-1.); }
+      const mat2 KR=mat2(.94,.34,-.34,.94); void one(float i,vec2 P,float tile,vec2 dx,vec2 dy,out vec3 c,out vec3 n){ vec3 a=vec3(P*KR/tile,i); vec2 du=dx*KR/tile,dv=dy*KR/tile; c=textureGrad(uAlb,a,du,dv).rgb; if(max(dot(du,du),dot(dv,dv))<1.4e-4){ n=textureGrad(uNrm,a,du,dv).rgb; n.xy=KR*(n.xy*2.-1.); } else n=vec3(0.,0.,.86); }
       ${lightPars}`)
       .replace('#include <color_fragment>', `
       { vec2 P=vW.xz,dx=dFdx(P)*.5,dy=dFdy(P)*.5; float fw=max(length(dx),length(dy))*1.3; vec2 fu=(P-uMin)/uSize; vec4 f=texture2D(uField,fu); farSh=texture2D(uFarSh,fu).r; float deck=step(.5,vInfo.y); f=mix(f,vec4(-5.,6.,1.,0.),deck); farSh=max(farSh,deck);
