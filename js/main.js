@@ -206,7 +206,7 @@ addEventListener('resize', () => { g.resize(); place(!!g.garage.job); }); docume
 g.modes = null; g.auto = (sk = 0.86) => { const b = makeBot(g.T, g.car.spec, sk); g.demo = true; g.input = (C, dt) => b(C, dt); }; g.go = start;
 
 const modes = g.modes = new Modes({ orders: () => shop.orders, junk: () => shop.junk, test: () => !!onTest(S.map), garage, g, db, S, snd, keep, panel, menu, proj, fmt, cash, esc, toMenu, start, load, tools: () => shop.tools, busy: () => busy, ui: () => ui, toast: (t, k, ms) => (ui === 'race' ? toast(t, k, ms) : note(t, k, ms)) });
-const city = g.city = new City({ g, db, S, snd, keep, panel, toast, fmt, cash, garage, toMenu, describe, ui: () => ui, notes: (l) => { noteEl = l; noteI = 0; said = -1; lastN = ''; $('notes').innerHTML = ''; } });
+const city = g.city = new City({ g, db, S, snd, keep, panel, toast, fmt, cash, garage, toMenu, describe, ride: () => modes.go(), ui: () => ui, notes: (l) => { noteEl = l; noteI = 0; said = -1; lastN = ''; $('notes').innerHTML = ''; } });
 const note = (t, k, ms) => { const d = document.createElement('div'); d.className = 't ' + k; d.textContent = t; $('gtoast').replaceChildren(d); setTimeout(() => d.remove(), ms); };
 const shop = new Shop({ modes: () => modes, g, snd, db, S, keep, panel, place, toast: note, onExit: (go) => { ui = 'menu'; g.setCar(proj()); toMenu(); if (go === 'city') { S.mode = 'free'; keep(); menu(); } else if (go && S.mode === 'free') { S.mode = 'solo'; keep(); menu(); } if (go && go !== 'city' && order()) { S.mode = 'solo'; S.map = order().map; keep(); menu(); } if (go) { if (S.mode === 'cup' && !modes.cup) { S.mode = 'solo'; keep(); menu(); } ride(modes.want()).then(() => modes.go()); } } });
 // wyjazd z garażu: brama zasłania ekran, dopóki droga się nie wczyta

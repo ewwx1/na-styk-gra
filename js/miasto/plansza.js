@@ -6,13 +6,13 @@ export const SIGHTS = [['Pałac Kultury i Nauki', -1021, -4], ['Dworzec Centraln
 const FONT = 'Inter,system-ui,sans-serif', INK = '#14130f', short = (n) => n.replace(/^Aleja /, 'Al. ').replace(/^Aleje /, 'Al. ').replace(/^Plac /, 'Pl. ').replace('Generała ', 'Gen. ').replace('Księcia Józefa ', '').replace('Księdza Ignacego ', '');
 
 export class Board {
-  // city: ekran miasta; canvas: płótno w panelu; pick(id): kliknięte miejsce
-  constructor(city, canvas, pick) {
+  // city: ekran miasta; canvas: płótno w panelu; pick(m): kliknięte miejsce, over(m): wskazane kursorem
+  constructor(city, canvas, pick, over) {
     this.city = city; this.cv = canvas; this.pick = pick; this.x = canvas.getContext('2d'); const T = (this.T = city.g.T); this.W = T.maxX - T.minX; this.H = T.maxZ - T.minZ; this.paths(); this.size(); const v = city.seen; if (v) { this.z = v.z; } else this.z = Math.max(this.min, 0.42); this.focus();
     this.hold = new Map(); let moved = 0; const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); this.hold.set(e.pointerId, at(e)); moved = 0; };
-    canvas.onpointermove = (e) => { const a = this.hold.get(e.pointerId), b = at(e); if (!a) { canvas.style.cursor = this.hit(...b) ? 'pointer' : 'grab'; return; } const o = [...this.hold.entries()].find(([k]) => k !== e.pointerId)?.[1]; if (o) { const d0 = Math.hypot(a[0] - o[0], a[1] - o[1]), d1 = Math.hypot(b[0] - o[0], b[1] - o[1]); if (d0 > 8) this.zoom(d1 / d0, ...o); } else { this.u -= (b[0] - a[0]) / this.z; this.v -= (b[1] - a[1]) / this.z; } moved += Math.hypot(b[0] - a[0], b[1] - a[1]); this.hold.set(e.pointerId, b); this.want(); };
-    canvas.onpointerup = (e) => { this.hold.delete(e.pointerId); if (moved < 6) { const h = this.hit(...at(e)); this.sel = h?.id || null; this.pick(h); this.want(); } }; canvas.onpointercancel = (e) => this.hold.delete(e.pointerId);
+    canvas.onpointermove = (e) => { const a = this.hold.get(e.pointerId), b = at(e); if (!a) { const m = this.hit(...b), id = m?.id || null; canvas.style.cursor = m ? 'pointer' : 'grab'; if (id !== this.sel) { this.sel = id; over(m); this.want(); } return; } const o = [...this.hold.entries()].find(([k]) => k !== e.pointerId)?.[1]; if (o) { const d0 = Math.hypot(a[0] - o[0], a[1] - o[1]), d1 = Math.hypot(b[0] - o[0], b[1] - o[1]); if (d0 > 8) this.zoom(d1 / d0, ...o); } else { this.u -= (b[0] - a[0]) / this.z; this.v -= (b[1] - a[1]) / this.z; } moved += Math.hypot(b[0] - a[0], b[1] - a[1]); this.hold.set(e.pointerId, b); this.want(); };
+    canvas.onpointerup = (e) => { this.hold.delete(e.pointerId); if (moved < 6) { const h = this.hit(...at(e)); if (h) this.pick(h); } }; canvas.onpointercancel = (e) => this.hold.delete(e.pointerId);
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0022), ...at(e)); }, { passive: false });
     // znajomi jadą dalej, gdy mapa jest otwarta
     const tick = () => { if (!canvas.isConnected || !canvas.offsetParent) return clearInterval(this.timer); if (canvas.clientWidth !== this.w || city.g.rivals.all.length) { if (canvas.clientWidth !== this.w) this.size(); this.want(); } }; this.timer = setInterval(tick, 500); this.draw();
