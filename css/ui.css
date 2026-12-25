@@ -150,11 +150,23 @@ body.touch #field{left:auto;right:calc(16px + var(--er));top:calc(136px + var(--
 /* ---------- garaż ---------- */
 #garage.work{display:none}
 .gh{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 20px 0}.gh h2{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.015em;overflow-wrap:anywhere}#gcash{padding-top:4px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
-#gstat{display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:8px;padding:16px 20px 8px;font-size:13px;line-height:16px;color:var(--mut);font-variant-numeric:tabular-nums}#gstat b{display:block;font-size:17px;line-height:24px;color:var(--ink)}
+#gstat{display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:8px;margin:12px 20px 8px;padding:8px 16px;background:var(--card);clip-path:var(--cut);font-size:13px;line-height:16px;color:var(--mut);font-variant-numeric:tabular-nums}#gstat b{display:block;font-size:17px;line-height:24px;color:var(--ink)}
 #gtabs{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 20px 4px}#gtabs button{justify-self:start;display:flex;align-items:center;gap:8px;min-height:44px;padding-right:12px;font-weight:500;color:var(--acc)}#gtabs h3{font-size:15px;font-weight:600;text-align:center}
 #gtabs svg,.set svg,.list svg{flex:none;width:8px;height:14px}#gtabs path,.set path,.list path{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linejoin:bevel}.set svg,.list svg{color:var(--mut)}
 #gbody>:first-child{margin-top:8px}#gbody>p:first-child{margin-top:4px}#gbody .btns{margin-top:16px}
-.doors{display:grid;gap:16px}.set button{min-height:60px}.set span{flex:1;line-height:20px}.set b{display:block}
+/* kolory garażu: butelkowa zieleń z lamperii hali zamiast grafitu, żółty jak w całej grze, pomarańcz tylko dla usterek */
+body.gar{--bg:#13201c;--card:#1d2e28;--fill:#294038;--fill2:#37554a;--sel:#325046;--mut:#b3c3bb;--line:rgb(220 255 240/.11);--h:rgb(16 28 24/.93);--hm:#cfd8cf;--flaw:#ff7a45}
+.doors{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.doors button{position:relative;display:grid;align-content:start;gap:8px;min-height:104px;padding:12px;background:var(--card);clip-path:var(--cut);transition:background-color .12s}.doors button:hover{background:var(--fill)}.doors button:focus-visible{outline-offset:-3px}
+.doors b{display:block;font-size:15px;line-height:20px}.doors small{display:-webkit-box;margin-top:2px;font-size:13px;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.doors svg{width:24px;height:24px}.doors path{fill:none;stroke:var(--acc);stroke-width:1.8;stroke-linejoin:bevel}
+.doors .big{grid-column:1/-1;grid-template-columns:24px 1fr auto;align-items:center;gap:12px;min-height:64px;padding:12px 16px}.doors .big b{font-size:16px}
+.doors .bad{background:var(--fill)}.doors .bad:hover{background:var(--fill2)}.doors .bad path{stroke:var(--flaw)}.doors em,.flw em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;color:var(--on);background:var(--flaw);min-width:28px;padding:0 8px;line-height:28px;text-align:center}
+/* do naprawy: spis usterek i znaczniki na aucie */
+.flw{gap:8px;margin:8px 0 0}#gbody .set+.flw{margin-top:12px}.flw.on{box-shadow:inset 4px 0 0 var(--flaw)}.part .see{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;min-height:44px;margin:-8px;padding:8px;background:none;text-align:left;clip-path:none;font-weight:400}.see span{flex:1}.part .see:hover:enabled{background:var(--fill)}.part .see em{padding:0 8px;background:var(--fill2);color:var(--ink);font-size:14px;white-space:nowrap}.part.hard .see em{background:var(--flaw);color:var(--on)}.flw .cond{margin:0}.flw .cond i{background:var(--mut)}.flw.hard .cond i{background:var(--flaw)}
+#gbody .flw+.btns{margin:12px 0}.btns+.set,.flw+.set{margin-top:16px}
+.flaw span{margin-left:8px;font-weight:500;font-variant-numeric:tabular-nums}#tags .flaw{white-space:nowrap}#tags .flaw.hard{background:var(--flaw);color:var(--on)}#tags .flaw[aria-pressed=true]{background:#fff;color:#14130f}#tags .far{opacity:.45}
+.pin{position:absolute;left:-5px;top:-5px;width:10px;height:10px;background:var(--hm);box-shadow:0 0 0 2px var(--on)}.pin::before{content:"";position:absolute;left:4px;bottom:10px;width:2px;height:var(--stem,0);background:var(--hm)}.pin.hard,.pin.hard::before{background:var(--flaw)}.pin.on,.pin.on::before{background:#fff}.set button{min-height:60px}.set span{flex:1;line-height:20px}.set b{display:block}
 .set .warn{color:var(--bad)}
 .list small{flex:1;text-align:right}.list button{min-height:48px}
 #gwalk{flex:none;margin:0 20px;min-height:44px;font-weight:500;color:var(--acc);text-align:center}#gwalk:hover{color:var(--acch)}
@@ -232,14 +244,14 @@ input[type=range]::-moz-range-thumb{width:24px;height:28px;border:0;border-radiu
 @media(max-width:760px),(max-aspect-ratio:1/1){
   #menu::after,#garage::after{clip-path:none}
   #menu,#garage,#garage.wide{left:0;right:0;top:auto;bottom:0;width:auto;height:66%}#garage{height:64%}#garage.wide{height:88%}#garage.wide .gf{grid-template-columns:1fr 1.6fr;justify-content:stretch}#garage.bench{height:54%}
-  .top{padding:16px 20px 12px 16px}#modes{margin:0 16px}.body,#gbody{padding-inline:16px}.two{padding:12px 16px 0}.opts{padding-bottom:calc(4px + var(--eb))}.gh{padding:16px 16px 0}#gstat,#garage.wide #gstat{justify-content:space-between;column-gap:4px;padding:12px 24px 4px 16px}#gstat b{font-size:15px;line-height:20px}#gtabs{padding:0 16px}.gf{padding:12px 16px calc(12px + var(--eb))}
+  .top{padding:16px 20px 12px 16px}#modes{margin:0 16px}.body,#gbody{padding-inline:16px}.two{padding:12px 16px 0}.opts{padding-bottom:calc(4px + var(--eb))}.gh{padding:16px 16px 0}#gstat,#garage.wide #gstat{justify-content:space-between;column-gap:4px;margin:8px 16px 4px;padding:6px 12px}#gstat b{font-size:15px;line-height:20px}#gtabs{padding:0 16px}.gf{padding:12px 16px calc(12px + var(--eb))}
   #garage.shopping #gbody{grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:4px}.deps{display:flex;gap:4px;overflow:auto hidden;margin:0 -16px;padding:4px 16px}.deps h4{display:none}.deps button{flex:none;width:auto;min-height:44px;background:var(--fill)}.find{grid-template-columns:1fr 1fr}.find input{grid-column:1/-1}.find .seg button{font-size:13px}.own{grid-template-columns:1fr}
   #job.free #jbot,#bhint,#gtoast{left:50%}#job.free #jbot{bottom:calc(54% + 8px)}#bhint{bottom:auto;top:calc(12px + var(--et));max-width:calc(100vw - 32px);font-size:13px}#wr button{width:46px;height:64px}#wr svg{left:11px;height:40px}#gtoast{top:8%;width:92vw}
 }
 @media(max-width:480px){#jbot{flex-wrap:wrap;justify-content:center;width:calc(100vw - 16px)}#jstop{min-height:44px;order:-1}.find{grid-template-columns:1fr}.find select{display:none}#panel .big{font-size:52px;line-height:60px}}
 @media(max-height:560px) and (min-aspect-ratio:1/1){
   #menu,#garage{left:calc(8px + var(--el));top:8px;bottom:8px;width:calc(50vw - 8px)}#garage.wide{width:calc(100vw - 16px - var(--el) - var(--er))}
-  .top{padding:8px 16px 8px 12px}.logo{font-size:17px;line-height:24px}#modes{margin:0 12px}.body,#gbody{padding-inline:12px}.body h2,#gbody h3{margin-top:12px;margin-bottom:4px}.two{padding:8px 12px 0}.go,.tog,.gf button{min-height:44px}.opts{padding:0 8px}.gh{padding:12px 16px 0}.gh h2{font-size:17px;line-height:24px}#gbase{display:none}#gcash{padding:0}#gstat{padding:4px 20px 4px 16px}#gstat b{font-size:15px;line-height:20px}#gtabs{padding:0 16px}.gf{padding:8px 12px}#gwalk{min-height:44px}
+  .top{padding:8px 16px 8px 12px}.logo{font-size:17px;line-height:24px}#modes{margin:0 12px}.body,#gbody{padding-inline:12px}.body h2,#gbody h3{margin-top:12px;margin-bottom:4px}.two{padding:8px 12px 0}.go,.tog,.gf button{min-height:44px}.opts{padding:0 8px}.gh{padding:12px 16px 0}.gh h2{font-size:17px;line-height:24px}#gbase{display:none}#gcash{padding:0}#gstat{margin:4px 12px;padding:4px 12px}#gstat b{font-size:15px;line-height:20px}#gtabs{padding:0 16px}.gf{padding:8px 12px}#gwalk{min-height:44px}
   #garage.shopping #gstat{display:none}#garage.shopping #gbody{grid-template-columns:152px 1fr;gap:12px}.pic{height:112px}.own .pic{height:152px}.find{position:static;grid-template-columns:1fr 1fr}.find input{grid-column:1/-1}
   #jtop{padding:8px 16px 20px}#jbar{bottom:8px}#jtop b{font-size:17px;line-height:24px}#wr button{width:46px;height:56px}#wr svg{left:11px;height:32px}#job.free #jbot,#bhint,#gtoast{left:75%}#bhint{bottom:auto;top:8px;font-size:13px}
 }

@@ -9,6 +9,8 @@ export const PARTS = {
   wheel: { name: 'Koło', min: 4, cost: 250, bad: 'Kapeć: opór i brak przyczepności' },
   body: { name: 'Nadwozie', min: 10, cost: 700, bad: 'Większy opór powietrza' },
 };
+// do tego stanu naprawia darmowa prowizorka
+export const PATCH = 0.35;
 export const KEYS = Object.keys(PARTS);
 export const clean = () => ({ rad: 0, eng: 0, gear: 0, susp: 0, wheel: 0, body: 0, side: 0, at: 0 });
 // zapis bywa stary albo zepsuty, a stan z sieci jest cudzy

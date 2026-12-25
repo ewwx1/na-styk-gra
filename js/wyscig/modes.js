@@ -2,13 +2,13 @@
 import { MAPS } from '../trasa/maps.js';
 import { LEVELS } from '../auto/assist.js';
 import { BASES, newProject, normalize, lacks } from '../auto/parts.js';
-import { PARTS, broken, fix, minutes, price, readDamage, worst } from '../auto/damage.js';
+import { PARTS, PATCH, broken, fix, minutes, price, readDamage, worst } from '../auto/damage.js';
 import { about, CUPS, DRIVERS, LATE, SERVICE_MIN, finishStage, left, newCup, over, place, prizeOf, readCup, repair, rivalTime, table } from './cup.js';
 import { Net, cleanCode, newCode } from './net.js';
 import { RANKS, rankOf } from './jobs.js';
 import { MAX, Rivals } from './rivals.js';
 
-const $ = (i) => document.getElementById(i), FRAIL = { easy: 0.6, normal: 1, hard: 1.3 }, BOT = { easy: 0.68, normal: 0.8, hard: 0.95 }, PATCH = 0.35;
+const $ = (i) => document.getElementById(i), FRAIL = { easy: 0.6, normal: 1, hard: 1.3 }, BOT = { easy: 0.68, normal: 0.8, hard: 0.95 };
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 // na zwykłej stronie WWW nie ma pokoi Claude, zostaje połączenie bezpośrednie z zaproszeniem w linku
 const WEB = () => !LOCAL && !window.claude, INV = '#gra=', bare = (t) => String(t).trim().split(INV).pop();
@@ -62,7 +62,7 @@ export class Modes {
   }
   click(e) {
     const q = (k) => e.target.closest?.(`[data-${k}]`)?.dataset[k], a = q('do'), c = q('cup'), b = q('bots'), f = q('fix'), S = this.S; if (c) { S.pick = c; this.keep(); this.draw(); } if (b !== undefined && b !== null) { S.bots = +b; this.keep(); this.draw(); } if (f) this.mend(f);
-    if (a) ({ jobs: () => this.garage('jobs'), junk: () => this.garage('junk'), service: () => { if (this.ui() === 'done') { this.toMenu(); this.fit(); } this.service(); }, quitcup: () => this.panel('<h2>Porzucić puchar?</h2><p>Dotychczasowe czasy przepadną. Uszkodzenia auta zostaną.</p><div class="btns"><button data-do="dropcup">Porzuć</button><button data-a="close">Zostań</button></div>'), dropcup: () => { if (this.cup?.dmg) this.db.dmg[this.cup.car] = this.cup.dmg; this.db.cup = null; $('panel').hidden = true; this.keep(); this.menu(); this.fit(); }, patch: () => { const d = this.damage(); for (const k of broken(d)) fix(d, k, PATCH); this.keep(); this.service(); this.menu(); }, ready: () => { this.cup.open = false; this.keep(); $('panel').hidden = true; if (this.ui() !== 'menu') this.toMenu(); this.menu(); this.load(this.want()).then(() => this.start()); }, cupmenu: () => { this.S.mode = 'cup'; this.toMenu(); this.fit(); },
+    if (a) ({ jobs: () => this.garage('jobs'), junk: () => this.garage('junk'), service: () => { if (this.ui() === 'done') { this.toMenu(); this.fit(); } this.service(); }, quitcup: () => this.panel('<h2>Porzucić puchar?</h2><p>Dotychczasowe czasy przepadną. Uszkodzenia auta zostaną.</p><div class="btns"><button data-do="dropcup">Porzuć</button><button data-a="close">Zostań</button></div>'), dropcup: () => { if (this.cup?.dmg) this.db.dmg[this.cup.car] = this.cup.dmg; this.db.cup = null; $('panel').hidden = true; this.keep(); this.menu(); this.fit(); }, patch: () => { this.heal('patch'); this.service(); }, ready: () => { this.cup.open = false; this.keep(); $('panel').hidden = true; if (this.ui() !== 'menu') this.toMenu(); this.menu(); this.load(this.want()).then(() => this.start()); }, cupmenu: () => { this.S.mode = 'cup'; this.toMenu(); this.fit(); },
       host: () => this.host(), join: () => this.join(), leave: () => { this.net.leave(); this.err = ''; this.menu(); this.fit(); }, wire: () => this.wireUi(), invite: () => this.invite(), wirehost: () => this.wireHost(), wirejoin: () => this.wireJoin(), wireok: () => this.wireOk(), copy: () => { const t = $('kodja'); t.select(); (navigator.clipboard?.writeText(t.value) || Promise.reject()).then(() => { e.target.textContent = 'Skopiowane'; }, () => { try { document.execCommand('copy'); e.target.textContent = 'Skopiowane'; } catch { e.target.textContent = 'Zaznaczone, wciśnij Ctrl+C'; } }); }, again: () => this.launch(), room: () => { this.S.mode = 'net'; this.toMenu(); } })[a]?.();
   }
 
@@ -72,9 +72,14 @@ export class Modes {
     const row = (k) => `<div><span><b>${PARTS[k].name}</b><small>${PARTS[k].bad}</small><i style="--v:${Math.round(d[k] * 100)}%;--c:var(--${d[k] > 0.5 ? 'bad' : 'warn'})"></i></span><button class="b2" data-fix="${k}"${!C && !free && price(d, k) > this.db.money ? ' disabled' : ''}>${C ? minutes(d, k) + ' min' : free ? 'Napraw' : cash(price(d, k))}</button></div>`;
     this.panel(`<h2>Serwis</h2>${C ? `<div class="clk${m < 0 ? ' late' : ''}"><b>${m < 0 ? '+' + -m : m} min</b><span>${m < 0 ? `spóźnienia, kara ${C.late} s` : 'zostało do wyjazdu'}</span></div><p>Nie musisz naprawiać wszystkiego. Każda minuta po czasie to ${LATE} s kary.</p>` : `<p>${free ? 'Części są za darmo.' : 'Masz ' + cash(this.db.money) + '.'}</p>`}${list.length ? `<div class="srv">${list.map(row).join('')}</div>` : '<p>Auto jest sprawne.</p>'}<div class="btns main">${C ? `<button data-do="ready">Jedź: ${MAPS[CUPS[C.id].maps[C.i]].name}</button><button data-a="close">Wróć</button>` : `${list.length > 1 && (free || all <= this.db.money) ? `<button data-fix="all">Napraw wszystko${free ? '' : ', ' + cash(all)}</button>` : ''}<button data-a="close">Gotowe</button>${worst(d) > PATCH && !free ? `<button data-do="patch">Prowizorka za darmo</button>` : ''}`}</div>`);
   }
-  mend(k) {
-    const C = this.S.mode === 'cup' && this.cup?.open ? this.cup : null; if (C) repair(C, k); else { const d = this.damage(); for (const q of k === 'all' ? broken(d) : [k]) { const c = this.S.free ? 0 : price(d, q); if (c > this.db.money) break; this.db.money -= c; fix(d, q); } }
-    this.snd.unlock(); this.snd.tone(520, 0.08, 0.12, 'triangle'); this.snd.tone(780, 0.16, 0.12, 'triangle', undefined, 0.07); this.keep(); this.menu(); this.service();
+  mend(k) { const C = this.S.mode === 'cup' && this.cup?.open ? this.cup : null; if (C) { repair(C, k); this.done(); } else this.heal(k); this.service(); }
+  // naprawa poza pucharem: jedna część, wszystko („all”) albo darmowa prowizorka („patch”); woła ją też garaż
+  heal(k) {
+    const d = this.damage(); if (k === 'patch') { for (const q of broken(d)) fix(d, q, PATCH); } else for (const q of k === 'all' ? broken(d) : [k]) { const c = this.S.free ? 0 : price(d, q); if (c > this.db.money) break; this.db.money -= c; fix(d, q); }
+    this.done();
+  }
+  done() {
+    this.snd.unlock(); this.snd.tone(520, 0.08, 0.12, 'triangle'); this.snd.tone(780, 0.16, 0.12, 'triangle', undefined, 0.07); this.keep(); this.menu();
   }
   // stan auta na starcie i zapis po mecie
   before() { const cup = this.S.mode === 'cup' && this.cup && !over(this.cup) ? this.cup : null; return cup ? cup.dmg : this.damage(); }
