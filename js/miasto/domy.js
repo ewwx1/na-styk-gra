@@ -3,6 +3,8 @@ import * as THREE from '../../vendor/three.module.js';
 import { hash2 } from '../noise.js';
 import { getNoise } from '../trasa/look.js';
 import { land, urban } from './siec.js';
+// mapa zna nazwy barw („yellow”), a tynk nigdy nie jest tak jaskrawy: żółty staje się ochrą
+const tynk = (c) => { const m = Math.max(...c), loud = Math.min(...c) < m * 0.16 && m > 0.5; if (!loud) return c.map((v) => Math.min(0.82, Math.max(0.03, v))); return [c[0], c[1] * (c[1] > c[0] * 0.8 && c[0] > 0.5 ? 0.72 : 1), c[2]].map((v) => Math.max(m * 0.2, v) * 0.74); };
 
 const TILE = 400, C = new THREE.Color(), rgb = (h) => { C.set(h); return [C.r, C.g, C.b]; };
 // fine: gzymsy, kominy i nadbudówki. Leżą na końcu indeksu, więc daleki kafel rysuje tylko początek, czyli same bryły.
@@ -30,7 +32,7 @@ function house(G, b, simple) {
 const lids = (b) => (b.tri ||= THREE.ShapeUtils.triangulateShape(b.poly.map((p) => new THREE.Vector2(p[0], p[1])), []));
 function outline(P, m) { const n = P.length, o = []; for (let i = 0; i < n; i++) { const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n], u = [b[1] - a[1], a[0] - b[0]], v = [c[1] - b[1], b[0] - c[0]], lu = Math.hypot(...u) || 1, lv = Math.hypot(...v) || 1, x = u[0] / lu + v[0] / lv, z = u[1] / lu + v[1] / lv, k = Math.min(1.6, 2 / Math.max(0.5, x * x + z * z)); o.push([b[0] + x * k * m, b[1] + z * k * m]); } return o; }
 function lot(G, b) {
-  const P = b.poly, n = P.length, k = rgb(b.col).map((v) => Math.min(0.82, Math.max(0.03, v))), y0 = b.base ? b.y + b.base : b.y0 - 3, y1 = b.y + b.h, kk = k.map((v) => Math.min(1, v * 1.08)), tris = lids(b);
+  const P = b.poly, n = P.length, k = tynk(rgb(b.col)), y0 = b.base ? b.y + b.base : b.y0 - 3, y1 = b.y + b.h, kk = k.map((v) => Math.min(1, v * 1.08)), tris = lids(b);
   const wall = (Q, ya, yb, st, c, real) => { for (let i = 0; i < n; i++) { const p = Q[i], q = Q[(i + 1) % n], W = Math.hypot(q[0] - p[0], q[1] - p[1]); if (W < 0.05) continue; G.quad([q[0], ya, q[1]], [p[0], ya, p[1]], [p[0], yb, p[1]], [q[0], yb, q[1]], [(q[1] - p[1]) / W, 0, -(q[0] - p[0]) / W], 0, W, ya - b.y, yb - b.y, W, b.h, real && W < 2.4 ? 5 : st, b.seed + i * 3, real ? b.shop[i] : 0, c); } };
   const lid = (Q, y, c) => { for (const t of tris) { const [p, q, r] = t.map((i) => [Q[i][0], y, Q[i][1]]), up = (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0; G.tri(p, up ? q : r, up ? r : q, [0, 1, 0], 5, c); } };
   wall(P, y0, y1, b.st, k, true); if (b.part) {
@@ -46,19 +48,12 @@ function lot(G, b) {
   if (b.h > 90) { const s = Math.sqrt(b.area) * 0.22; G.quad([b.x - s, y1 + 5, b.z + s], [b.x + s, y1 + 5, b.z + s], [b.x + s, y1 + 5, b.z - s], [b.x - s, y1 + 5, b.z - s], [0, 1, 0], 0, 1, 0, 1, 1, 1, 5, 0, 0, rgb('#5a5f63')); for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) G.quad([b.x + u * s - v * s, y1, b.z + v * s + u * s], [b.x + u * s + v * s, y1, b.z + v * s - u * s], [b.x + u * s + v * s, y1 + 5, b.z + v * s - u * s], [b.x + u * s - v * s, y1 + 5, b.z + v * s + u * s], [u, 0, v], 0, 1, 0, 1, 1, 1, 5, 0, 0, rgb('#6a6f73')); }
 }
 
-// szyldy sklepów: 32 zwykłe polskie słowa, żadnych prawdziwych firm
-const SHOPS = 'PIEKARNIA,KWIATY,APTEKA,KSIĘGARNIA,BAR MLECZNY,DELIKATESY,OPTYK,KAWIARNIA,FRYZJER,ZEGARMISTRZ,SZEWC,PRASA,LODY,PIEROGI,CUKIERNIA,ANTYKWARIAT,KRAWIEC,MEBLE,ZABAWKI,ROWERY,KLUCZE,OBUWIE,PAMIĄTKI,GALERIA,FOTO,WARZYWA I OWOCE,KANTOR,HERBATY,RESTAURACJA,JUBILER,INSTRUMENTY,PRALNIA'.split(','); let wordTex = null;
-function words() {
-  if (wordTex) return wordTex; const cv = document.createElement('canvas'); cv.width = cv.height = 1024; const c = cv.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0, 0, 1024, 1024); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  SHOPS.forEach((w, i) => { c.font = `${i % 3 ? 700 : 600} 40px ${i % 4 === 1 ? 'Georgia,serif' : 'Arial,sans-serif'}`; c.fillText(w, (i % 2) * 512 + 256, Math.floor(i / 2) * 64 + 35, 470); }); wordTex = new THREE.CanvasTexture(cv); wordTex.anisotropy = 8; return wordTex;
-}
-
 export function facade(L) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), night = L.night ? 1 : 0;
-  m.onBeforeCompile = (s) => { s.uniforms.uN = { value: getNoise() }; s.uniforms.uW = { value: words() };
+  m.onBeforeCompile = (s) => { s.uniforms.uN = { value: getNoise() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aU; attribute vec3 aS; varying vec4 vU; varying vec3 vS; varying vec3 vFW; varying vec3 vFN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vU=aU; vS=aS; vFW=position; vFN=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D uN,uW; varying vec4 vU; varying vec3 vS; varying vec3 vFW; varying vec3 vFN; float fR=.9,fAO=1.; vec3 fE=vec3(0.),fT=vec3(0.);
+      uniform sampler2D uN; varying vec4 vU; varying vec3 vS; varying vec3 vFW; varying vec3 vFN; float fR=.9,fAO=1.; vec3 fE=vec3(0.),fT=vec3(0.);
       float hh(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       float box(vec2 p,vec2 b){ vec2 q=abs(p)-b; return max(q.x,q.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -81,8 +76,6 @@ export function facade(L) {
           vec3 frame=st<.5?(hh(vec2(seed,2.))>.5?vec3(.62,.60,.56):vec3(.20,.12,.07)):st>2.5&&st<3.5?vec3(.13,.14,.15):vec3(.66,.66,.64); vec3 pane=mix(glass,frame,fr*(1.-lod)); vec3 col=mix(wall,wall*.42,win*(1.-gl)); col=mix(col,pane,gl);
           float cover=wn.x*wn.y/(bay*fl)*ok; vec3 av=mix(wall,st>2.5&&st<3.5?diffuseColor.rgb*.2:vec3(.055,.058,.06),cover); col=mix(col,av,lod);
           float gg=mix(gl*(1.-fr),cover,lod); fR=mix(.92,st>2.5&&st<3.5?.07:.10,gg*mix(1.,st>2.5&&st<3.5?.95:.55,lod)); if(gl>.5&&lod<.5) fT=T*(h-.5)*.035+vec3(0.,(h2-.5)*.03,0.);
-          // szyld nad witryną
-          if(shop>.5){ float sg=1.-smoothstep(0.,aa,box(f-vec2(0.,wn.y*.5+.42),vec2(bay*.5,.30))); float hs=hh(vec2(floor(id.x/2.),seed)); vec3 sc=hs<.2?vec3(.42,.05,.04):hs<.4?vec3(.04,.12,.22):hs<.6?vec3(.05,.17,.10):hs<.8?vec3(.62,.42,.05):vec3(.10,.10,.11); float par=floor(id.x/2.),kn=floor(hh(vec2(par+3.,seed*1.7))*32.),hy=(f.y-wn.y*.5-.42)/.6+.5; vec2 cell=vec2(mod(kn,2.),floor(kn/2.)),at=vec2((clamp(uv.x/(bay*2.)-par,0.,1.)+cell.x)*.5,1.-(cell.y+1.-clamp(hy,.02,.98))/16.),sc2=vec2(.25/bay,1./(.6*16.)); float tx=par*2.+1.5<nb?textureGrad(uW,at,dFdx(uv)*sc2,dFdy(uv)*sc2).r*step(abs(hy-.5),.48):0.; col=mix(col,mix(sc,vec3(.8,.78,.7),tx),sg*step(.25,hh(vec2(seed,floor(id.x/2.)+9.)))); }
           ${night ? 'float on=step(.62,h2)*gl*(1.-fr)*(1.-lod)+cover*lod*.35; fE=mix(vec3(1.,.62,.28),vec3(.75,.85,1.),step(.8,h))*on*(st>2.5&&st<3.5?.35:.7)+shop*gl*vec3(1.,.8,.5)*.8;' : ''}
           diffuseColor.rgb=col; } }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=fR;').replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(viewMatrix*vec4(fT,0.)).xyz);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=fE;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=fAO; reflectedLight.indirectSpecular*=mix(.35,1.,fAO);');

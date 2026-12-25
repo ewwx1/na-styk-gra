@@ -6,9 +6,9 @@ import { clamp, hash2, lerp } from '../noise.js';
 import { Traffic } from './ruch.js';
 import { Trams } from './tramwaje.js';
 import { Walkers } from './piesi.js';
-import { TRAM } from './dane.js';
+import { TRAM, WORDS } from './dane.js';
 import { signals } from './sygnaly.js';
-import { lights, streetSigns, tops } from './znaki.js';
+import { lights, shopSigns, streetSigns, tops } from './znaki.js';
 
 const F = '"Saira Extra Condensed","Arial Narrow",sans-serif';
 export function buildFurniture(T, L, city, groundMat, uniforms) {
@@ -77,7 +77,7 @@ const carG = (k) => {
       const y = k === 2 ? 0.8 : 0.6; g.box(s * 0.58, y, L - 0.05, 0.36, 0.13, 0.16, '#e8eef1').box(s * (k === 2 ? 0.76 : 0.62), y + 0.13, R + 0.06, k === 2 ? 0.16 : 0.32, k === 2 ? 0.34 : 0.14, 0.16, '#8c1411'); g.box(s * (hw + 0.07), y0 + 0.08, z0 - 0.22, 0.18, 0.12, 0.1, B); } g.box(0, 0.4, L - 0.01, 1.3, 0.16, 0.06, B).box(0, k === 2 ? 0.62 : 0.55, R - 0.01, 0.5, 0.11, 0.05, '#dfe2e2').box(0, 0.5, L + 0.03, 0.5, 0.11, 0.03, '#dfe2e2'); return g.build(); };
   const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.15, side: THREE.DoubleSide }), PC = ['#d8d9d6', '#8d9296', '#1d2023', '#7b1d1b', '#23405f', '#b9b2a2', '#3b4a3c', '#5a5f63', '#c7c9c9', '#8c6a2f'], col = new THREE.Color(); paint.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n if(min(color.r,min(color.g,color.b))<.97) vColor.rgb=color.rgb;'); }; for (let k = 0; k < 3; k++) { const l = city.cars.filter((c) => c.k === k); if (l.length) many(carG(k), paint, l, (c, i, o, m) => { o.position.set(c.x, c.y, c.z); o.rotation.set(0, c.h, 0); o.scale.setScalar(1); m.setColorAt(i, col.set(PC[Math.floor(c.c * PC.length)])); }); }
 
-  streetSigns(T, grp); const sig = signals(T, city.lit); lights(sig, many, uniforms);
+  streetSigns(T, grp); shopSigns(T, grp, city.plates, WORDS); const sig = signals(T, city.lit); lights(sig, many, uniforms);
   // --- ruch uliczny ---
   const traffic = new Traffic(T, sig), trams = new Trams(T), walkers = new Walkers(T, city.world.walls, city.stops), still = city.world.near; city.world.near = (x, z, fn) => { still(x, z, fn); traffic.near(x, z, fn); trams.near(x, z, fn); };
   // autobus miejski 12 m: czerwony dół, żółta góra, bez znaków przewoźnika
