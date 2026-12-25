@@ -50,28 +50,33 @@ export function groundMaterial(L, field, uniforms, tex) {
 }
 
 export function* buildGround(T, mat, lists) {
-  const S = 128, group = new THREE.Group(), fine = [], far = new Map(), nx = Math.ceil((T.maxX - T.minX) / S), nz = Math.ceil((T.maxZ - T.minZ) / S); let cnt = 0;
+  const S = 256, group = new THREE.Group(), fine = [], far = new Map(), nx = Math.ceil((T.maxX - T.minX) / S), nz = Math.ceil((T.maxZ - T.minZ) / S); let cnt = 0;
   const DC = 5, dw = Math.ceil((T.maxX - T.minX) / DC) + 2, dh = Math.ceil((T.maxZ - T.minZ) / DC) + 2, dens = new Float32Array(dw * dh); lists.forEach((l, t) => { if (t > 3) return; for (const o of l) { const cx = (o.x - T.minX) / DC, cz = (o.z - T.minZ) / DC; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const X = Math.round(cx) + a, Z = Math.round(cz) + b; if (X < 0 || Z < 0 || X >= dw || Z >= dh) continue; dens[Z * dw + X] += 0.6 * o.sc * Math.exp(-((X - cx) ** 2 + (Z - cz) ** 2)); } } });
   const ao = (x, z) => Math.min(1, dens[Math.min(dh - 1, Math.max(0, Math.round((z - T.minZ) / DC))) * dw + Math.min(dw - 1, Math.max(0, Math.round((x - T.minX) / DC)))]);
   for (let cz = 0; cz < nz; cz++) for (let cx = 0; cx < nx; cx++) {
-    const x0 = T.minX + cx * S, z0 = T.minZ + cz * S; let md = 99, dirt = false, lo = 1e9, hi = -1e9; for (let b = 0; b <= 16; b++) for (let a = 0; a <= 16; a++) { const x = x0 + a * 8, z = z0 + b * 8, e = T.edgeAt(x, z), y = T.groundAt(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); if (e < md) md = e; if (e < 12) { const o = T.idxAt(x, z); if (o >= 0 && T.surf[o] === 0) dirt = true; } }
-    const N = hi < -1 ? 4 : dirt || (md < 24 && hi - lo > 5) ? 64 : md < 24 || hi - lo > 5 ? 32 : 16, st = S / N, M = N + 3, h = new Float32Array(M * M); for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) h[b * M + a] = T.groundAt(x0 + (a - 1) * st, z0 + (b - 1) * st);
+    const x0 = T.minX + cx * S, z0 = T.minZ + cz * S; let md = 99, dirt = false, lo = 1e9, hi = -1e9; for (let b = 0; b <= 32; b++) for (let a = 0; a <= 32; a++) { const x = x0 + a * 8, z = z0 + b * 8, e = T.edgeAt(x, z), y = T.groundAt(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); if (e < md) md = e; if (e < 12) { const o = T.idxAt(x, z); if (o >= 0 && T.surf[o] === 0) dirt = true; } }
+    const N = hi < -1 ? 8 : dirt || (md < 24 && hi - lo > 14) ? 128 : md < 24 || hi - lo > 5 ? 64 : 32, st = S / N, M = N + 3, h = new Float32Array(M * M); for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) h[b * M + a] = T.groundAt(x0 + (a - 1) * st, z0 + (b - 1) * st);
     const pos = [], nor = [], inf = [], idx = [], V = (N + 1) * (N + 1); for (let b = 0; b <= N; b++) for (let a = 0; a <= N; a++) { const o = (b + 1) * M + a + 1, x = x0 + a * st, z = z0 + b * st, X = h[o - 1] - h[o + 1], Z = h[o - M] - h[o + M], Y = 2 * st, l = Math.hypot(X, Y, Z); pos.push(x, h[o], z); nor.push(X / l, Y / l, Z / l); inf.push(ao(x, z), 0); }
     const tri = (q, out) => { for (let b = 0; b < N; b += q) for (let a = 0; a < N; a += q) { const o = b * (N + 1) + a, d = q * (N + 1); out.push(o, o + d, o + d + q, o, o + d + q, o + q); } }, edge = []; for (let a = 0; a <= N; a++) edge.push(a); for (let b = 1; b <= N; b++) edge.push(b * (N + 1) + N); for (let a = N - 1; a >= 0; a--) edge.push(N * (N + 1) + a); for (let b = N - 1; b >= 0; b--) edge.push(b * (N + 1));
-    const skirt = (q, out) => { for (let i = q; i < edge.length; i += q) out.push(edge[i - q], edge[i], V + i, edge[i - q], V + i, V + i - q); }; tri(1, idx); skirt(1, idx); let low = null; if (N >= 32) { low = []; tri(4, low); skirt(4, low); }
+    const skirt = (q, out) => { for (let i = q; i < edge.length; i += q) out.push(edge[i - q], edge[i], V + i, edge[i - q], V + i, V + i - q); }; tri(1, idx); skirt(1, idx); let low = null; if (N >= 64) { low = []; tri(4, low); skirt(4, low); }
     edge.forEach((e) => { pos.push(pos[e * 3], pos[e * 3 + 1] - 2.5, pos[e * 3 + 2]); nor.push(nor[e * 3], nor[e * 3 + 1], nor[e * 3 + 2]); inf.push(inf[e * 2], 0); });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aInfo', new THREE.Float32BufferAttribute(inf, 2)); g.setIndex(idx); g.computeBoundingSphere();
-    if (low) { fine.push({ g, hi: g.index, lo: new THREE.BufferAttribute(new Uint16Array(low), 1), x: x0 + S / 2, z: z0 + S / 2, far: false }); add(g); } else { const k = (cx >> 2) + ',' + (cz >> 2); if (!far.has(k)) far.set(k, []); far.get(k).push(g); }
-    if (++cnt % 10 === 0) yield cnt / (nx * nz);
+    if (low) { fine.push({ g, lo: new THREE.BufferAttribute(new Uint16Array(low), 1), x: x0 + S / 2, z: z0 + S / 2, m: add(g), k: (cx >> 1) + ',' + (cz >> 1) }); } else { const k = (cx >> 1) + ',' + (cz >> 1); if (!far.has(k)) far.set(k, []); far.get(k).push(g); }
+    if (++cnt % 4 === 0) yield cnt / (nx * nz);
   }
-  function add(g) { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1; group.add(m); }
+  function add(g) { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1; group.add(m); return m; }
   for (const l of far.values()) add(join(l, { position: 3, normal: 3, aInfo: 2 }));
   // za granicą mapy grunt idzie dalej rzadką siatką aż po mgłę
   { const Q = 60, R = 2400, pos = [], nor = [], inf = [], idx = [], a = Math.ceil(R / Q), w = Math.ceil((T.maxX - T.minX + 2 * R) / Q), d = Math.ceil((T.maxZ - T.minZ + 2 * R) / Q), X0 = T.minX - a * Q, Z0 = T.minZ - a * Q; for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const x = X0 + i * Q, z = Z0 + j * Q; pos.push(x, land(-x, z) - 0.4, z); nor.push(0, 1, 0); inf.push(0, 0); } for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const x = X0 + i * Q, z = Z0 + j * Q; if (x >= T.minX && x + Q <= T.maxX && z >= T.minZ && z + Q <= T.maxZ) continue; const o = j * (w + 1) + i, e = o + w + 1; idx.push(o, e, e + 1, o, e + 1, o + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aInfo', new THREE.Float32BufferAttribute(inf, 2)); g.setIndex(idx); g.computeVertexNormals(); add(g); }
-  group.userData.lod = (p) => { for (const f of fine) { const d = Math.hypot(f.x - p.x, f.z - p.z), w = f.far ? d > 290 : d > 330; if (w !== f.far) { f.far = w; f.g.setIndex(w ? f.lo : f.hi); } } }; group.userData.mat = mat; return group;
+  // z daleka cztery kafle rysują się jako jedna rzadka siatka
+  const blocks = new Map(); for (const f of fine) { if (!blocks.has(f.k)) blocks.set(f.k, { l: [], far: null }); blocks.get(f.k).l.push(f); }
+  for (const b of blocks.values()) { b.x = b.l.reduce((a, f) => a + f.x, 0) / b.l.length; b.z = b.l.reduce((a, f) => a + f.z, 0) / b.l.length; b.r = Math.max(...b.l.map((f) => Math.max(Math.abs(f.x - b.x), Math.abs(f.z - b.z)))) + S / 2; b.m = add(join(b.l.map((f) => sparse(f.g, f.lo.array)), { position: 3, normal: 3, aInfo: 2 })); b.m.visible = false; }
+  group.userData.lod = (p) => { for (const b of blocks.values()) { const d = Math.hypot(Math.max(0, Math.abs(p.x - b.x) - b.r), Math.max(0, Math.abs(p.z - b.z) - b.r)), w = d > (b.far ? 200 : 240); if (w !== b.far) { b.far = w; b.m.visible = w; for (const f of b.l) f.m.visible = !w; } } }; group.userData.mat = mat; return group;
 }
 
+// zostawia tylko wierzchołki, których używa podany indeks
+function sparse(g, ix) { const map = new Map(), o = new THREE.BufferGeometry(), I = Array.from(ix, (i) => { let n = map.get(i); if (n === undefined) map.set(i, (n = map.size)); return n; }); for (const k of ['position', 'normal', 'aInfo']) { const a = g.attributes[k], w = a.itemSize, v = new Float32Array(map.size * w); for (const [i, n] of map) for (let c = 0; c < w; c++) v[n * w + c] = a.array[i * w + c]; o.setAttribute(k, new THREE.BufferAttribute(v, w)); } o.setIndex(I); o.computeBoundingSphere(); return o; }
 // łączy siatki o tych samych atrybutach w jedną
 export function join(list, attrs) {
   if (list.length === 1) return list[0]; const o = new THREE.BufferGeometry(), idx = []; let b = 0; for (const g of list) { for (const i of g.index.array) idx.push(b + i); b += g.attributes.position.count; }

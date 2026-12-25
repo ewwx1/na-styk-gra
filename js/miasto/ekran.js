@@ -61,7 +61,7 @@ export class City {
   drop() { this.R.quit(); this.end(); this.toast('Odcinek przerwany'); }
   // przeniesienie auta w miejsce z mapy: od razu na start odcinka albo na skraj strefy
   travel(id) {
-    const g = this.g, R = this.R, T = g.T; $('panel').hidden = true; g.mode = 'race'; g.acc = 0; if (R.runs.some((r) => r.id === id)) return this.begin(id); const z = R.zones.find((q) => q.id === id); if (!z) return; R.quit(); let bi = 0, bd = 1e9; for (let i = 0; i < T.n; i += 3) { const d = Math.abs(Math.hypot(T.x[i] - z.x, T.z[i] - z.z) - z.r - 14); if (d < bd && T.w[i] > 6) { bd = d; bi = i; } }
+    const g = this.g, R = this.R, T = g.T; $('panel').hidden = true; g.mode = 'race'; g.acc = 0; if (R.runs.some((r) => r.id === id)) return this.begin(id); const z = R.zones.find((q) => q.id === id); if (!z) return; R.quit(); let bi = 0, bd = 1e9; for (let i = 0; i < T.n; i += 3) { const d = Math.abs(Math.hypot(T.x[i] - z.x, T.z[i] - z.z) - z.r - 14); if (d < bd && T.w[i] > 3.6 && !T.hov[i] && T.surf[i] !== 0) { bd = d; bi = i; } }
     R.reset(); this.show(null); T.layer(1e9); const C = g.car, inn = (z.x - T.x[bi]) * Math.sin(T.h[bi]) + (z.z - T.z[bi]) * Math.cos(T.h[bi]) < 0; C.idx = bi; C.p = [T.x[bi], T.y[bi] + 1, T.z[bi]]; C.R[2] = Math.sin(T.h[bi]) * (inn ? -1 : 1); C.R[8] = Math.cos(T.h[bi]) * (inn ? -1 : 1); R.home(C); g.save(); g.camReset = true; this.end();
   }
 
@@ -91,7 +91,7 @@ export class City {
   }
   map() {
     if (this.ui() !== 'race' || !this.on) return; const g = this.g; if (g.mode === 'race' || g.mode === 'count') { g.was = g.mode; g.mode = 'pause'; } if (g.mode !== 'pause') return;
-    this.panel(`<h2>Warszawa</h2><canvas id="cbig" width="1000" height="736" aria-label="Mapa miasta"></canvas><p>Wybierz miejsce, a auto stanie tam od razu.</p>${this.list(true)}<div class="btns" style="margin-top:16px"><button data-a="resume">Wróć do jazdy</button><button data-city="garage">Garaż</button></div>`); $('card').classList.add('wide');
+    this.panel(`<h2>Warszawa</h2><canvas id="cbig" width="1000" height="940" aria-label="Mapa miasta"></canvas><p>Wybierz miejsce, a auto stanie tam od razu. <small>Mapa: © współtwórcy OpenStreetMap, ODbL.</small></p>${this.list(true)}<div class="btns" style="margin-top:16px"><button data-a="resume">Wróć do jazdy</button><button data-city="garage">Garaż</button></div>`); $('card').classList.add('wide');
     const cv = $('cbig'), x = cv.getContext('2d'), m = this.img, k = Math.min(cv.width / m.cv.width, cv.height / m.cv.height); x.fillStyle = '#1b1e22'; x.fillRect(0, 0, cv.width, cv.height); x.translate((cv.width - m.cv.width * k) / 2, (cv.height - m.cv.height * k) / 2); x.scale(k, k); x.drawImage(m.cv, 0, 0); this.pins(x, 1.5 / k, 0); const C = g.car, [a, b] = m.at(C.p[0], C.p[2]); this.arrow(x, a, b, Math.atan2(C.R[2], C.R[8]), 1.7 / k, '#fff');
   }
   click(e) { const id = e.target.closest?.('[data-city]')?.dataset.city; if (!id) return; if (id === 'garage') { $('panel').hidden = true; this.home(); } else if (id === 'map') this.map(); else if (id === 'drop') { $('panel').hidden = true; this.g.mode = 'race'; this.drop(); } else this.travel(id); }

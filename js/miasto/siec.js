@@ -1,94 +1,133 @@
 // Sieć dróg zamiast jednej trasy: ulice, skrzyżowania, place, mosty nad ulicami i rzeka. Czysta logika, działa też w Node.
 // Wynik ma te same funkcje co trasa z track.js (heightAt, project, surfaceAt, pointAt), więc fizyka auta jest wspólna.
-import { clamp, fbm, lerp, smooth, vnoise } from '../noise.js';
-import { CITY, NODES, PLAZAS, RIVER, RIVER_W, SCARP, SPAWN, STREETS } from './plan.js';
+import { clamp, hash2, lerp, smooth, vnoise } from '../noise.js';
+import { CUTS, GREEN, HOUSES, LAND, NAMES, PLACES, RIVER } from './dane.js';
+import { CITY, PLAZAS, SPAWN, STREETS } from './plan.js';
 
-export const CELL = 1.5, SURF = { szuter: 0, woda: 2, trawa: 3, asfalt: 4, bruk: 5 };
-const KIND = { a: 4, b: 5, s: 0 }, NEAR = 26, PAD = 60;
+export const CELL = 2, SURF = { szuter: 0, woda: 2, trawa: 3, asfalt: 4, bruk: 5 };
+const KIND = { a: 4, b: 5, s: 0 }, NEAR = 24, PAD = 60;
 // świat gry: x rośnie na zachód, z na północ, więc plan z góry nie jest lustrzany
 export const toX = (e) => -e, toZ = (n) => n;
 
 const blur = (src, r, a = 0, b = src.length) => { const o = Float32Array.from(src); let s = 0; for (let i = -r; i <= r; i++) s += src[clamp(a + i, a, b - 1)]; for (let i = a; i < b; i++) { o[i] = s / (2 * r + 1); s += src[clamp(i + r + 1, a, b - 1)] - src[clamp(i - r, a, b - 1)]; } return o; };
-// odległość ze znakiem od łamanej: + po prawej stronie kierunku łamanej
-function polySide(P, x, y) {
-  let bd = 1e18, sg = 1; for (let i = 0; i < P.length - 1; i++) { const ax = P[i][0], ay = P[i][1], dx = P[i + 1][0] - ax, dy = P[i + 1][1] - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1), ex = x - ax - dx * t, ey = y - ay - dy * t, d = ex * ex + ey * ey; if (d < bd) { bd = d; sg = dy * ex - dx * ey > 0 ? 1 : -1; } }
-  return Math.sqrt(bd) * sg;
+// Wisła: odległość od linii wody (ujemna w wodzie) ze znakiem brzegu w B.s: 1 to prawy
+const B = { d: 0, s: 1 };
+export function bank(x, y) {
+  let bd = 1e18, sg = 1, w = 100; for (let i = 0; i < RIVER.length - 1; i++) { const a = RIVER[i], b = RIVER[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy), 0, 1), ex = x - a[0] - dx * t, ey = y - a[1] - dy * t, d = ex * ex + ey * ey; if (d < bd) { bd = d; sg = dy * ex - dx * ey > 0 ? 1 : -1; w = a[2] + (b[2] - a[2]) * t; } }
+  B.d = Math.sqrt(bd) - w; B.s = sg; return B;
 }
-// Teren bez dróg: skarpa warszawska na zachodzie, zalewowy prawy brzeg i pagórki w lesie na wschodzie. Działa też poza granicą mapy.
+// na prawo od Wisły liczba dodatnia, na lewo ujemna, w wodzie zero
+export const riverAt = (e, n) => { bank(e, n); return Math.max(0, B.d) * B.s; };
+// rzeźba terenu z modelu wysokości co 75 m, wygładzona funkcją B-spline
+const dem = (e, n) => { const fx = clamp((e - LAND.x) / LAND.s, 1, LAND.w - 2), fy = clamp((n - LAND.y) / LAND.s, 1, LAND.h - 2), a = clamp(Math.round(fx), 1, LAND.w - 2), b = clamp(Math.round(fy), 1, LAND.h - 2), u = fx - a, v = fy - b, k = (t) => [0.5 * (0.5 - t) ** 2, 0.75 - t * t, 0.5 * (0.5 + t) ** 2], U = k(u), V = k(v); let s = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) s += LAND.v[(b + j) * LAND.w + a + i] * U[i + 1] * V[j + 1]; return s / 10; };
+// Teren bez dróg: skarpa, taras zalewowy i koryto rzeki. Działa też poza granicą mapy.
 export function land(e, n) {
-  const r = polySide(RIVER, e, n), sc = polySide(SCARP, e, n), dr = Math.abs(r);   // r > 0: prawy brzeg
-  let y = r < 0 ? lerp(14, 4.2, smooth(-8, 62, sc)) + (sc < -40 ? 0.7 * vnoise(e / 260, n / 260, 5) : 0) : 3.1 + 2 * smooth(150, 260, dr);
-  if (r > 0) { const w = smooth(1330, 1560, e); y += w * (6 + CITY.hills * 0.5 * (1 + fbm(e / 210, n / 210, 3, CITY.seed))) + 1.1 * vnoise(e / 48, n / 48, 9) * smooth(120, 150, dr) * (1 - smooth(230, 300, dr)) + 1.5 * w * vnoise(e / 55, n / 55, 3); }
-  return lerp(-3.4, y, smooth(RIVER_W - 14, RIVER_W + 24, dr));
+  const { d, s } = bank(e, n); let y = Math.max(4.4, dem(e, n)); if (s > 0) y = lerp(2.7, y, smooth(6, 90, d)) + 0.9 * vnoise(e / 48, n / 48, 9) * smooth(14, 40, d) * (1 - smooth(120, 190, d)); else y = lerp(3.4, y, smooth(0, 45, d));
+  return lerp(-3.4, y, smooth(-12, 14, d));
 }
-export const riverAt = (e, n) => polySide(RIVER, e, n);
-// miejska posadzka: lewy brzeg poza parkami i kawałek Pragi
+// miejska posadzka albo zieleń: parki i skwery z mapy, łęg na prawym brzegu
+const GC = 2, GX = CITY.box[0] - 60, GY = CITY.box[1] - 60, GW = Math.ceil((CITY.box[2] - CITY.box[0] + 120) / GC), GH = Math.ceil((CITY.box[3] - CITY.box[1] + 120) / GC); let green = null;
+// wypełnia wielokąt (pary współrzędnych) w siatce o oczku c
+export function fill(P, x0, y0, c, w, h, put) { const n = P.length / 2; let lo = 1e9, hi = -1e9; for (let i = 0; i < n; i++) { lo = Math.min(lo, P[i * 2 + 1]); hi = Math.max(hi, P[i * 2 + 1]); } for (let j = Math.max(0, Math.ceil((lo - y0) / c)); j < h && y0 + j * c <= hi; j++) { const y = y0 + j * c, X = []; for (let i = 0, k = n - 1; i < n; k = i++) { const ya = P[i * 2 + 1], yb = P[k * 2 + 1]; if (ya > y !== yb > y) X.push(P[i * 2] + ((y - ya) / (yb - ya)) * (P[k * 2] - P[i * 2])); } X.sort((a, b) => a - b); for (let i = 0; i + 1 < X.length; i += 2) for (let a = Math.max(0, Math.ceil((X[i] - x0) / c)); a < w && x0 + a * c <= X[i + 1]; a++) put(j * w + a); } }
+// 0: trawnik na niczyim, 1: zieleń z mapy, 2: posadzka przy budynkach i na placach
+function ground() {
+  green = new Uint8Array(GW * GH); const disc = (e, n, r, v) => { const R = Math.ceil(r / GC), a = Math.round((e - GX) / GC), b = Math.round((n - GY) / GC); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (i * i + j * j <= R * R && a + i >= 0 && a + i < GW && b + j >= 0 && b + j < GH) green[(b + j) * GW + a + i] = v; };
+  for (const [, e, n, r] of PLACES) disc(e, n, r + 6, 2); for (const [e, n, r] of [[-790, -10, 95], [-505, 1700, 62], [-638, 1035, 78], [-610, 2000, 42], [-712, 1313, 60]]) disc(e, n, r, 2);
+  for (const h of HOUSES) { let x = h[2] / 10, y = h[3] / 10; const P = [x, y]; for (let i = 4; i < h.length; i += 2) { x += h[i] / 10; y += h[i + 1] / 10; P.push(x, y); } fill(P, GX, GY, GC, GW, GH, (q) => { green[q] = 2; }); const w = h[0] > 120 ? 7 : 3; for (let i = 0, n = P.length; i < n; i += 2) { const a = P[(i + 2) % n] - P[i], b = P[(i + 3) % n] - P[i + 1], m = Math.max(1, Math.round(Math.hypot(a, b) / 5)); for (let t = 0; t < m; t++) disc(P[i] + (a * t) / m, P[i + 1] + (b * t) / m, w, 2); } }
+  for (const p of GREEN) fill(p, GX, GY, GC, GW, GH, (q) => { green[q] = 1; }); return green;
+}
+const cover = (e, n) => { green ||= ground(); const a = Math.round((e - GX) / GC), b = Math.round((n - GY) / GC); return a < 0 || b < 0 || a >= GW || b >= GH ? 2 : green[b * GW + a]; };
 export function urban(e, n) {
-  const r = polySide(RIVER, e, n); if (Math.abs(r) < RIVER_W + 22) return 0;
-  if (r < 0) return e > 120 && n < -640 ? 0 : e > -500 && e < -300 && n > 478 && n < 620 ? 0 : 1;           // Łazienki i Ogród Saski
-  return e < 1330 && !(e > 1060 && n > 60 && n < 330) && r > 185 ? 1 : 0;                                            // Park Skaryszewski
+  const { d, s } = bank(e, n); return d < (s > 0 ? 160 : 3) ? 0 : cover(e, n) === 2 ? 1 : 0;
 }
 
 function sampleStreet(S) {
-  const pts = S.p.map((p) => (typeof p === 'string' ? [...NODES[p]] : p)), P = [[2 * pts[0][0] - pts[1][0], 2 * pts[0][1] - pts[1][1]], ...pts, [2 * pts.at(-1)[0] - pts.at(-2)[0], 2 * pts.at(-1)[1] - pts.at(-2)[1]]], fine = [], keys = [];
-  for (let i = 1; i < P.length - 2; i++) {
-    const [a, b, c, d] = [P[i - 1], P[i], P[i + 1], P[i + 2]], g = (p, q) => Math.max(1e-3, Math.pow(Math.hypot(q[0] - p[0], q[1] - p[1]), 0.5)), t1 = g(a, b), t2 = t1 + g(b, c), t3 = t2 + g(c, d), N = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) * 2);
-    keys.push(fine.length);
-    for (let j = 0; j < N; j++) { const t = lerp(t1, t2, j / N), m = (u, v, x, y) => [0, 1].map((k) => (x[k] * (v - t) + y[k] * (t - u)) / (v - u)), A1 = m(0, t1, a, b), A2 = m(t1, t2, b, c), A3 = m(t2, t3, c, d), B1 = m(0, t2, A1, A2), B2 = m(t1, t3, A2, A3); fine.push(m(t1, t2, B1, B2)); }
-  }
-  keys.push(fine.length); fine.push(pts.at(-1).slice(0, 2));
-  const acc = [0]; for (let i = 1; i < fine.length; i++) acc.push(acc[i - 1] + Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]));
-  const L = acc.at(-1), n = Math.round(L) + 1, E = [], N = []; let j = 0; for (let q = 0; q < n; q++) { const s = (q / (n - 1)) * L; while (j < acc.length - 2 && acc[j + 1] < s) j++; const t = (s - acc[j]) / Math.max(1e-6, acc[j + 1] - acc[j]); E.push(lerp(fine[j][0], fine[j + 1][0], t)); N.push(lerp(fine[j][1], fine[j + 1][1], t)); }
-  return { E, N, n, at: keys.map((k) => Math.round((acc[k] / L) * (n - 1))), ys: pts.map((p) => p[2]) };
+  const P = S.p, acc = [0]; for (let i = 1; i < P.length; i++) acc.push(acc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const L = acc.at(-1), n = Math.max(3, Math.round(L) + 1); let E = new Float32Array(n), N = new Float32Array(n), j = 0; for (let q = 0; q < n; q++) { const s = (q / (n - 1)) * L; while (j < acc.length - 2 && acc[j + 1] < s) j++; const t = (s - acc[j]) / Math.max(1e-6, acc[j + 1] - acc[j]); E[q] = lerp(P[j][0], P[j + 1][0], t); N[q] = lerp(P[j][1], P[j + 1][1], t); }
+  // łamana z mapy zaokrąglona na łukach; końce zostają w węzłach
+  const R = Math.min(S.k === 's' ? 8 : 5, n >> 2), soft = (v) => { const b = blur(blur(v, R), Math.max(1, R >> 1)); for (let q = 0; q < n; q++) b[q] = lerp(v[q], b[q], Math.min(1, Math.min(q, n - 1 - q) / (R * 2))); return b; }; if (R > 0) { E = soft(E); N = soft(N); }
+  return { E, N, n, at: acc.map((v) => Math.round((v / L) * (n - 1))) };
 }
 
 export function* buildCity() {
   const map = CITY, box = map.box, minX = toX(box[2]) - PAD, maxX = toX(box[0]) + PAD, minZ = box[1] - PAD, maxZ = box[3] + PAD, W = Math.ceil((maxX - minX) / CELL) + 1, H = Math.ceil((maxZ - minZ) / CELL) + 1;
   const roads = STREETS.map((S) => ({ S, ...sampleStreet(S) })); let n = 0; for (const r of roads) { r.a = n; n += r.n; r.b = n; }
-  const F = () => new Float32Array(n), x = F(), y = F(), z = F(), h = F(), k = F(), w = F(), bk = F(), surf = F(), sid = new Uint8Array(n), nx = F(), nz = F(), jn = F().fill(999), eo = F().fill(99);
+  const F = () => new Float32Array(n), x = F(), y = F(), z = F(), h = F(), k = F(), w = F(), bk = F(), surf = F(), sid = new Uint16Array(n), nx = F(), nz = F(), jn = F().fill(999), eo = F().fill(99);
   // --- przebieg i szerokość ---
   roads.forEach((r, i) => { for (let q = 0; q < r.n; q++) { const o = r.a + q; x[o] = toX(r.E[q]); z[o] = toZ(r.N[q]); w[o] = r.S.w / 2; surf[o] = KIND[r.S.k]; sid[o] = i; }
     for (let o = r.a; o < r.b; o++) { const p = Math.max(r.a, o - 1), c = Math.min(r.b - 1, o + 1); h[o] = Math.atan2(x[c] - x[p], z[c] - z[p]); nx[o] = -Math.cos(h[o]); nz[o] = Math.sin(h[o]); }
     for (let o = r.a; o < r.b - 1; o++) { const d = h[o + 1] - h[o]; k[o] = -Math.atan2(Math.sin(d), Math.cos(d)); } k.set(blur(blur(k, 5, r.a, r.b), 4, r.a, r.b).subarray(r.a, r.b), r.a); });
   // --- węzły: wspólna wysokość dla wszystkich ulic ---
-  const nodes = {}; for (const [id, p] of Object.entries(NODES)) { let s = 0, c = 0; for (let a = -24; a <= 24; a += 12) for (let b = -24; b <= 24; b += 12) { s += land(p[0] + a, p[1] + b); c++; } nodes[id] = { id, x: toX(p[0]), z: toZ(p[1]), y: p[2] ?? s / c, use: [] }; }
-  roads.forEach((r, i) => r.S.p.forEach((p, j) => { if (typeof p === 'string') nodes[p].use.push({ st: i, q: r.a + r.at[j] }); }));
+  const nodes = {}; roads.forEach((r, i) => { for (let j = 0; j < r.S.nd.length; j += 2) { const id = r.S.nd[j + 1], p = r.S.p[r.S.nd[j]], nd = (nodes[id] ||= { id, x: toX(p[0]), z: toZ(p[1]), y: 0, use: [] }); nd.use.push({ st: i, q: r.a + r.at[r.S.nd[j]] }); } });
+  for (const nd of Object.values(nodes)) { let s = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) s += land(-nd.x + a * 16, nd.z + b * 16); nd.y = s / 9; }
+  for (const r of roads) r.nd = []; for (const nd of Object.values(nodes)) for (const u of nd.use) roads[u.st].nd.push([u.q - roads[u.st].a, nd]); for (const r of roads) r.nd.sort((a, b) => a[0] - b[0]);
+  // przejazdy na dwóch poziomach: które próbki ulic leżą w miejscu przecięcia
+  const over = CUTS.map(([e, m]) => { const X = toX(e), Z = toZ(m), up = [], dn = []; for (const r of roads) { let bd = 9, bq = -1; for (let q = 0; q < r.n; q++) { const d = (x[r.a + q] - X) ** 2 + (z[r.a + q] - Z) ** 2; if (d < bd) { bd = d; bq = q; } } if (bq >= 0) (r.S.deck ? up : dn).push([r, bq]); } return { up, dn, y: land(e, m) }; });
+  // węzły, w których łączą się same wiadukty, wiszą w powietrzu: wysokość wynika z sąsiadów
+  const air = Object.values(nodes).filter((nd) => nd.use.length > 1 && (nd.use.every((u) => roads[u.st].S.deck) || nd.use.filter((u) => roads[u.st].S.deck === 'stone').length > 1)), next = (nd) => nd.use.flatMap((u) => { const R = roads[u.st], j = R.nd.findIndex(([q, m]) => m === nd && R.a + q === u.q); return [R.nd[j - 1], R.nd[j + 1]].filter(Boolean).map(([q, m]) => [Math.max(1, Math.abs(R.a + q - u.q)), m]); });
+  { const N2 = air.map(next), lo = air.map((nd) => nd.y + 5.6); air.forEach((nd, i) => (nd.y = lo[i])); for (let it = 0; it < 300; it++) air.forEach((nd, i) => { let a = 0, b = 0; for (const [d, m] of N2[i]) { a += m.y / d; b += 1 / d; } if (b) nd.y = Math.max(lo[i], a / b); }); }
+  // czy koniec wiaduktu wisi (łączy się z następnym), czy opiera się o grunt
+  { const A = new Set(air); for (const r of roads) if (r.S.deck) { const f = r.nd[0], l = r.nd.at(-1); r.air0 = !!f && f[0] === 0 && A.has(f[1]); r.air1 = !!l && l[0] === r.n - 1 && A.has(l[1]); } }
+  const calm = (v, g) => { for (let q = 1; q < v.length; q++) v[q] = clamp(v[q], v[q - 1] - g, v[q - 1] + g); for (let q = v.length - 2; q >= 0; q--) v[q] = clamp(v[q], v[q + 1] - g, v[q + 1] + g); };
+  // wiadukty: prosta między końcami, uniesiona nad rzeką i nad ulicami pod spodem
+  const yd = new Map(); for (const r of roads.filter((q) => q.S.deck).sort((a, b) => b.n - a.n)) {
+    const first = r.nd[0], last = r.nd.at(-1), ya = first?.[0] === 0 ? first[1].y : land(r.E[0], r.N[0]), yb = last && last[0] === r.n - 1 ? last[1].y : land(r.E[r.n - 1], r.N[r.n - 1]); let v = new Float32Array(r.n); const up = r.n > 250 ? 4 : 0, L = new Float32Array(r.n); for (let q = 0; q < r.n; q++) { const t = q / (r.n - 1); v[q] = lerp(ya, yb, t) + up * 4 * t * (1 - t); }
+    for (const c of over) for (const [u, qc] of c.up) if (u === r && c.dn.length) { const lift = c.y + 6 - v[qc]; if (lift > 0) for (let q = 0; q < r.n; q++) L[q] = Math.max(L[q], Math.min(lift, lift - 0.035 * (Math.abs(q - qc) - 12), 0.055 * Math.min(q, r.n - 1 - q))); } for (let q = 0; q < r.n; q++) v[q] += L[q];
+    const sm = blur(blur(v, Math.min(14, r.n >> 3)), Math.min(9, r.n >> 3)); for (let q = 0; q < r.n; q++) v[q] = lerp(v[q], sm[q], Math.min(1, Math.min(q, r.n - 1 - q) / 12)); calm(v, 0.09); yd.set(r, v); for (const [q, nd] of r.nd) if (q > 0 && q < r.n - 1) nd.y = v[q];
+  }
+  // wykopy pod wiaduktami: dolna ulica schodzi tak, żeby auto miało 5 m prześwitu
+  for (const c of over) { let top = 1e9; for (const [u, q] of c.up) top = Math.min(top, yd.get(u)[q]); c.low = top - 5.4; for (const [r, qc] of c.dn) { (r.cut ||= []).push([qc, c.low]); for (const [q, nd] of r.nd) if (!nd.use.some((u) => roads[u.st].S.deck)) nd.y = Math.min(nd.y, c.low + 0.075 * Math.max(0, Math.abs(q - qc) - 10)); } }
   for (const r of roads) {
-    const { S, a, b } = r; let v = new Float32Array(r.n); if (!S.deck) { for (let q = 0; q < r.n; q++) v[q] = land(r.E[q], r.N[q]); const R = Math.min(26, r.n >> 2); v = blur(blur(v, R), R >> 1); }
-    const key = []; S.p.forEach((p, j) => { const t = typeof p === 'string' ? nodes[p].y : p[2]; if (t !== undefined) key.push([r.at[j], t - (S.deck ? 0 : v[r.at[j]])]); }); if (!key.length || key[0][0] > 0) key.unshift([0, key.length ? 0 : 0]); if (key.at(-1)[0] < r.n - 1) key.push([r.n - 1, 0]);
-    const add = new Float32Array(r.n); for (let j = 0; j < key.length - 1; j++) for (let q = key[j][0]; q <= key[j + 1][0]; q++) add[q] = lerp(key[j][1], key[j + 1][1], (q - key[j][0]) / Math.max(1, key[j + 1][0] - key[j][0])); const sm = S.deck ? blur(blur(add, 14), 9) : blur(add, 8);
-    for (let q = 0; q < r.n; q++) { const end = Math.min(1, Math.min(q, r.n - 1 - q) / 12); v[q] += lerp(add[q], sm[q], end); if (S.k === 's') v[q] += 0.14 * vnoise(q / 31, 3.3, r.a) * end + 0.05 * vnoise(q / 11, 9.1, r.a) * end; }
-    r.jumps = []; for (const [f, hh] of S.j || []) { const c = Math.round(f * r.n); r.jumps.push({ s: a + c, h: hh }); for (let q = Math.max(0, c - 24); q < Math.min(r.n, c + 17); q++) { const t = q - c; if (t <= 0) { const u = (t + 24) / 24; v[q] += hh * u * u * (1.45 - 0.45 * u); } else v[q] += hh * (1 - smooth(0, 17, t)); } }
+    const { S, a, b } = r; let v = yd.get(r); if (!v) {
+      v = new Float32Array(r.n); for (let q = 0; q < r.n; q++) v[q] = land(r.E[q], r.N[q]); const R = Math.min(26, r.n >> 2); v = blur(blur(v, R), R >> 1);
+      const key = r.nd.map(([q, nd]) => [q, nd.y - v[q]]); if (!key.length || key[0][0] > 0) key.unshift([0, 0]); if (key.at(-1)[0] < r.n - 1) key.push([r.n - 1, 0]);
+      const add = new Float32Array(r.n); for (let j = 0; j < key.length - 1; j++) for (let q = key[j][0]; q <= key[j + 1][0]; q++) add[q] = lerp(key[j][1], key[j + 1][1], (q - key[j][0]) / Math.max(1, key[j + 1][0] - key[j][0])); for (let q = 0; q < r.n; q++) v[q] += add[q];
+      for (const [qc, low] of r.cut || []) for (let q = 0; q < r.n; q++) v[q] = Math.min(v[q], low + 0.075 * Math.max(0, Math.abs(q - qc) - 10)); const sm = blur(v, Math.min(8, r.n >> 2));
+      for (let q = 0; q < r.n; q++) { const end = Math.min(1, Math.min(q, r.n - 1 - q) / 12); v[q] = lerp(v[q], sm[q], end); if (S.k === 's') v[q] += 0.14 * vnoise(q / 31, 3.3, r.a) * end + 0.05 * vnoise(q / 11, 9.1, r.a) * end; } calm(v, S.k === 's' ? 0.15 : 0.11);
+    }
+    // hopy na długich prostych szutrach
+    r.jumps = []; if (S.k === 's' && r.n > 170) for (let c = 80; c < r.n - 60; c += 190) { if (r.nd.some(([q]) => Math.abs(q - c) < 34) || Math.abs(k[a + c]) > 0.012) continue; const hh = 0.9 + 0.4 * hash2(c, a, 5); r.jumps.push({ s: a + c, h: hh }); for (let q = Math.max(0, c - 24); q < Math.min(r.n, c + 17); q++) { const t = q - c; if (t <= 0) { const u = (t + 24) / 24; v[q] += hh * u * u * (1.45 - 0.45 * u); } else v[q] += hh * (1 - smooth(0, 17, t)); } }
+    for (let q = 0; q < r.n; q++) v[q] = Math.max(1.1, v[q]);
     y.set(v, a); if (S.k === 's') for (let o = a; o < b; o++) bk[o] = clamp(k[o] * 2.2, -0.09, 0.09);
   }
+  // --- co wisi: wiadukty oraz każda ulica nad wykopem, inaczej jej nasyp zasypałby dolną jezdnię ---
+  const hov = new Uint8Array(n), decks = []; for (const r of roads) if (r.S.deck) for (let o = r.a; o < r.b; o++) if ((r.air0 || o - r.a > 9) && (r.air1 || r.b - o > 9)) hov[o] = 1;
+  { const C3 = 32, low = new Map(), key = (a, b) => a * 4096 + b, at = (X, Z) => [Math.floor((X - minX) / C3), Math.floor((Z - minZ) / C3)];
+    for (const r of roads) if (r.cut) for (let o = r.a; o < r.b; o += 2) if (r.cut.some(([q]) => Math.abs(r.a + q - o) < 60)) { const q = key(...at(x[o], z[o])); if (!low.has(q)) low.set(q, []); low.get(q).push(o); }
+    for (let o = 0; o < n; o++) { if (hov[o] || surf[o] === 0) continue; const [a, b] = at(x[o], z[o]); for (let i = -1; i <= 1 && !hov[o]; i++) for (let j = -1; j <= 1 && !hov[o]; j++) for (const q of low.get(key(a + i, b + j)) || []) if (sid[q] !== sid[o] && y[o] - y[q] > 3 && (x[q] - x[o]) ** 2 + (z[q] - z[o]) ** 2 < (w[q] + w[o] + 3) ** 2) { hov[o] = 1; break; } } }
+  for (const r of roads) { let g = 99; for (let o = r.a; o < r.b; o++) { if (hov[o]) { if (g && g < 14 && o - g > r.a) for (let q = o - g; q < o; q++) hov[q] = 1; g = 0; } else g++; }
+    for (let o = r.a; o < r.b; o++) if (hov[o] && (o === r.a || !hov[o - 1])) { let e = o; while (e < r.b && hov[e]) e++; decks.push({ a: o, b: e, n: r.n, road: r, S: { n: r.S.n, deck: r.S.deck || 'flat' } }); o = e; } }
   yield 0.1;
   // --- siatki: teren bazowy, odległość od krawędzi jezdni, wysokość ---
   const N = W * H, Y = new Float32Array(N), Ed = new Float32Array(N).fill(60), HW = new Float32Array(N).fill(4), IDX = new Int32Array(N).fill(-1), URB = new Uint8Array(N), KND = new Int8Array(N), raw = new Float32Array(N).fill(99), SY = new Float32Array(N), SW = new Float32Array(N), tmpD = new Float32Array(N).fill(1e9), tmpQ = new Int32Array(N);
   const G = 6, gw = Math.ceil(W / G) + 2, gh = Math.ceil(H / G) + 2, gy = new Float32Array(gw * gh), gu = new Float32Array(gw * gh);
-  for (let b = 0; b < gh; b++) for (let a = 0; a < gw; a++) { const e = -(minX + a * G * CELL), m = minZ + b * G * CELL; gy[b * gw + a] = land(e, m); gu[b * gw + a] = urban(e, m); }
-  for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) { const u = a / G, v = b / G, i = u | 0, j = v | 0, s = u - i, t = v - j, o = j * gw + i, f = (g) => (g[o] * (1 - s) + g[o + 1] * s) * (1 - t) + (g[o + gw] * (1 - s) + g[o + gw + 1] * s) * t; Y[b * W + a] = f(gy); URB[b * W + a] = f(gu) * 255; }
+  for (let b = 0; b < gh; b++) for (let a = 0; a < gw; a++) { const e = -(minX + a * G * CELL), m = minZ + b * G * CELL; gy[b * gw + a] = land(e, m); const k = bank(e, m); gu[b * gw + a] = k.d * k.s; }
+  for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) { const u = a / G, v = b / G, i = u | 0, j = v | 0, s = u - i, t = v - j, o = j * gw + i, f = (g) => (g[o] * (1 - s) + g[o + 1] * s) * (1 - t) + (g[o + gw] * (1 - s) + g[o + gw + 1] * s) * t; Y[b * W + a] = f(gy); const rv = f(gu); URB[b * W + a] = rv > -3 && rv < 70 ? 0 : 64 * cover(-(minX + a * CELL), minZ + b * CELL) + 1; }
   yield 0.25;
   const smin = (a, b, q) => { const d = Math.max(q - Math.abs(a - b), 0) / q; return Math.min(a, b) - d * d * q * 0.25; }, R0 = Math.ceil((NEAR + 11) / CELL);
-  const decks = [], deckAt = new Map(); let done = 0;
+  const deckAt = new Map(); let done = 0;
   for (const r of roads) {
     const touch = []; for (let o = r.a; o < r.b; o++) {
-      if (r.S.deck && o - r.a > 9 && r.b - o > 9) { const c = Math.ceil((w[o] + 1) / CELL), cx = Math.round((x[o] - minX) / CELL), cz = Math.round((z[o] - minZ) / CELL); for (let b = -c; b <= c; b++) for (let a = -c; a <= c; a++) { const q = (cz + b) * W + cx + a, d = Math.hypot(minX + (cx + a) * CELL - x[o], minZ + (cz + b) * CELL - z[o]); if (d < w[o] + 1.2) { const was = deckAt.get(q); if (was === undefined || d < Math.hypot(minX + (cx + a) * CELL - x[was], minZ + (cz + b) * CELL - z[was])) deckAt.set(q, o); } } continue; }
+      if (hov[o]) { const c = Math.ceil((w[o] + 1) / CELL), cx = Math.round((x[o] - minX) / CELL), cz = Math.round((z[o] - minZ) / CELL); for (let b = -c; b <= c; b++) for (let a = -c; a <= c; a++) { const q = (cz + b) * W + cx + a, d = Math.hypot(minX + (cx + a) * CELL - x[o], minZ + (cz + b) * CELL - z[o]); if (d < w[o] + 1.2) { const was = deckAt.get(q); if (was === undefined || d < Math.hypot(minX + (cx + a) * CELL - x[was], minZ + (cz + b) * CELL - z[was])) deckAt.set(q, o); } } continue; }
       const cx = Math.round((x[o] - minX) / CELL), cz = Math.round((z[o] - minZ) / CELL), lim = (w[o] + NEAR) ** 2;
       for (let b = Math.max(0, cz - R0); b <= Math.min(H - 1, cz + R0); b++) { const dz = minZ + b * CELL - z[o], row = b * W; for (let a = Math.max(0, cx - R0); a <= Math.min(W - 1, cx + R0); a++) { const dx = minX + a * CELL - x[o], d = dx * dx + dz * dz; if (d > lim) continue; const q = row + a; if (d < tmpD[q]) { if (tmpD[q] > 1e8) touch.push(q); tmpD[q] = d; tmpQ[q] = o; } } }
     }
     for (const q of touch) { const o = tmpQ[q], X = minX + (q % W) * CELL, Z = minZ + ((q / W) | 0) * CELL, d = Math.sqrt(tmpD[q]), e = d - w[o], sd = (X - x[o]) * nx[o] + (Z - z[o]) * nz[o], c = clamp(sd, -w[o] - 1.2, w[o] + 1.2), wt = 1 / (0.6 + Math.max(0, e + 1.5)) ** 3; tmpD[q] = 1e9;
       SY[q] += (y[o] - c * bk[o]) * wt; SW[q] += wt; Ed[q] = Ed[q] > 50 ? e : smin(Ed[q], e, r.S.k === 's' ? 5 : 9); if (e < raw[q]) { raw[q] = e; IDX[q] = o; HW[q] = w[o]; KND[q] = r.S.k === 's' ? 1 : r.S.k === 'b' ? -1 : 0; } }
-    if (r.S.deck) decks.push(r); if (++done % 6 === 0) yield 0.25 + 0.5 * done / roads.length;
+    if (++done % 6 === 0) yield 0.25 + 0.5 * done / roads.length;
   }
   // --- place i wyspy ---
-  const plazas = PLAZAS.map((p) => { const [e, m] = typeof p.at === 'string' ? NODES[p.at] : p.at; return { ...p, x: toX(e), z: toZ(m) }; });
-  for (const p of plazas) { const c = Math.ceil((p.r + NEAR) / CELL), cx = Math.round((p.x - minX) / CELL), cz = Math.round((p.z - minZ) / CELL); let near = IDX[cz * W + cx]; p.y = near >= 0 ? y[near] : land(-p.x, p.z);
-    for (let b = -c; b <= c; b++) for (let a = -c; a <= c; a++) { const X = cx + a, Z = cz + b; if (X < 0 || Z < 0 || X >= W || Z >= H) continue; const q = Z * W + X, d = Math.hypot(minX + X * CELL - p.x, minZ + Z * CELL - p.z), e = d - p.r; if (e > NEAR) continue; const wt = 1 / (0.6 + Math.max(0, e + 1.5)) ** 3; if (IDX[q] < 0) { SY[q] += p.y * wt; SW[q] += wt; KND[q] = p.k === 'b' ? -1 : 0; HW[q] = 12; } else if (p.k === 'b' && e < 0) KND[q] = -1; else if (e < 0 && raw[q] > 0) KND[q] = 0; Ed[q] = Ed[q] > 50 ? e : smin(Ed[q], e, 9); if (p.i) Ed[q] = Math.max(Ed[q], p.i - d); URB[q] = Math.max(URB[q], 255 * (1 - smooth(6, 12, e))); }
+  const plazas = PLAZAS.map((p) => { const [e, m] = p.at; return { ...p, x: toX(e), z: toZ(m) }; });
+  for (const p of plazas) { p.y = 0; if (p.ghost) continue; const c = Math.ceil((p.r + NEAR) / CELL), cx = Math.round((p.x - minX) / CELL), cz = Math.round((p.z - minZ) / CELL); let near = IDX[cz * W + cx]; p.y = near >= 0 ? y[near] : land(-p.x, p.z);
+    for (let b = -c; b <= c; b++) for (let a = -c; a <= c; a++) { const X = cx + a, Z = cz + b; if (X < 0 || Z < 0 || X >= W || Z >= H) continue; const q = Z * W + X, d = Math.hypot(minX + X * CELL - p.x, minZ + Z * CELL - p.z), e = d - p.r; if (e > NEAR) continue; const wt = 1 / (0.6 + Math.max(0, e + 1.5)) ** 3; if (IDX[q] < 0) { SY[q] += p.y * wt; SW[q] += wt; KND[q] = p.k === 'b' ? -1 : 0; HW[q] = 12; } else if (p.k === 'b' && e < 0) KND[q] = -1; else if (e < 0 && raw[q] > 0) KND[q] = 0; Ed[q] = Ed[q] > 50 ? e : smin(Ed[q], e, 9); if (p.i) Ed[q] = Math.max(Ed[q], p.i - d); if (e < 9) URB[q] = 129; }
   }
-  for (let q = 0; q < N; q++) { if (SW[q]) { const e = Ed[q], s = KND[q] === 1 ? 1 : 0; Y[q] = lerp(SY[q] / SW[q], Y[q], smooth(1.2, s ? 17 : 24, e)) - s * 0.2 * smooth(0.2, 1.2, e) * (1 - smooth(1.6, 3.6, e)); } if (Ed[q] > 19 && URB[q] && vnoise((minX + (q % W) * CELL) / 23, (minZ + ((q / W) | 0) * CELL) / 23, 61) > -0.25) URB[q] = 0; }   // podwórka: trawniki między posadzką
+  for (let q = 0; q < N; q++) { if (SW[q]) { const e = Ed[q], s = KND[q] === 1 ? 1 : 0; Y[q] = lerp(SY[q] / SW[q], Y[q], smooth(1.2, s ? 17 : 24, e)) - s * 0.2 * smooth(0.2, 1.2, e) * (1 - smooth(1.6, 3.6, e)); } const c = URB[q]; URB[q] = c > 128 || (c && KND[q] !== 1 && Ed[q] < (c > 64 ? 3.2 : 5)) || (!c && KND[q] !== 1 && Ed[q] < 2.6) ? 255 : 0; }
+  // grunt pod płytą wiaduktu nigdy nie sięga jezdni
+  for (const [q, o] of deckAt) { let e = 0; while (e < 6 && hov[o - e - 1] && hov[o + e + 1]) e++; Y[q] = Math.min(Y[q], y[o] - 0.12 - Math.min(1.5, e * 0.25)); }
+  { const o = Uint8Array.from(URB); for (let q = W + 1; q < N - W - 1; q++) URB[q] = (o[q - W - 1] + o[q - W] + o[q - W + 1] + o[q - 1] + o[q] + o[q + 1] + o[q + W - 1] + o[q + W] + o[q + W + 1]) / 9; }
   yield 0.8;
 
-  const T = { map, city: true, n, length: n - 1, roads, nodes, plazas, decks, x, y, z, h, k, w, bk, surf, sid, nx, nz, jn, eo, jumps: roads.flatMap((r) => r.jumps), gates: [], notes: [], mist: [], minX, maxX, minZ, maxZ, winter: false, desert: false, wet: false, grid: { W, H, Ed, HW, KND, URB, Y }, startS: 0, finishS: n };
+  const T = { map, city: true, n, length: n - 1, roads, nodes, plazas, decks, x, y, z, h, k, w, bk, surf, sid, hov, nx, nz, jn, eo, jumps: roads.flatMap((r) => r.jumps), gates: [], notes: [], mist: [], minX, maxX, minZ, maxZ, winter: false, desert: false, wet: false, grid: { W, H, Ed, HW, KND, URB, Y }, startS: 0, finishS: n };
   // --- odczyt siatek ---
   const at2 = (A, X, Z) => { const fx = clamp((X - minX) / CELL, 0, W - 1.01), fz = clamp((Z - minZ) / CELL, 0, H - 1.01), a = fx | 0, b = fz | 0, s = fx - a, t = fz - b, o = b * W + a; return (A[o] * (1 - s) + A[o + 1] * s) * (1 - t) + (A[o + W] * (1 - s) + A[o + W + 1] * s) * t; };
   const cell = (X, Z) => clamp(Math.round((Z - minZ) / CELL), 0, H - 1) * W + clamp(Math.round((X - minX) / CELL), 0, W - 1);
@@ -117,14 +156,25 @@ export function* buildCity() {
   T.pointAt = (s, d, out) => { const r = roads[sid[clamp(Math.round(s), 0, n - 1)]], f = clamp(s, r.a, r.b - 1.001), a = f | 0, t = f - a, dh = h[a + 1] - h[a]; out.x = lerp(x[a], x[a + 1], t) + lerp(nx[a], nx[a + 1], t) * d; out.z = lerp(z[a], z[a + 1], t) + lerp(nz[a], nz[a + 1], t) * d; out.h = h[a] + Math.atan2(Math.sin(dh), Math.cos(dh)) * t; out.w = w[a]; out.k = k[a]; out.y = y[a]; return out; };
   // Punkt na tej samej ulicy przed autem, w kierunku jazdy. Fałsz na skrzyżowaniach, placach i na końcu ulicy: tam o torze decyduje tylko gracz.
   T.ahead = (C, look, lane, out) => { const i = C.idx; if (!(i >= 0) || Math.abs(C.d) > w[i] + 4) return false; const r = roads[sid[i]], dir = C.v[0] * Math.sin(h[i]) + C.v[2] * Math.cos(h[i]) < 0 ? -1 : 1, s = i + dir * look; if (s < r.a || s > r.b - 2 || jn[i] < w[i] + 5 || plazas.some((p) => (C.p[0] - p.x) ** 2 + (C.p[2] - p.z) ** 2 < p.r * p.r)) return false; T.pointAt(s, clamp(C.d, -lane * w[i], lane * w[i]), out); return true; };
-  T.streetAt = (i) => (i >= 0 ? roads[sid[i]].S.n : '');
+  T.streetAt = (i) => { if (!(i >= 0)) return ''; const r = roads[sid[i]], P = r.S.parts; let v = r.S.n; if (P) for (let j = 0; j < P.length && P[j] <= (i - r.a) / r.n; j += 2) v = NAMES[P[j + 1]]; return v || ''; };
 
   // --- skrzyżowania: jak daleko od węzła i od krawędzi innej ulicy leży próbka osi ---
-  for (const nd of Object.values(nodes)) { const pl = plazas.find((p) => p.at === nd.id); if (nd.use.length < 2 && !pl) continue; for (const u of nd.use) { const r = roads[u.st]; for (let q = Math.max(r.a, u.q - 90); q < Math.min(r.b, u.q + 90); q++) jn[q] = Math.min(jn[q], Math.abs(q - u.q)); } }
+  for (const nd of Object.values(nodes)) { if (nd.use.length < 2) continue; for (const u of nd.use) { const r = roads[u.st]; for (let q = Math.max(r.a, u.q - 90); q < Math.min(r.b, u.q + 90); q++) jn[q] = Math.min(jn[q], Math.abs(q - u.q)); } }
   { const C2 = 24, cells = new Map(), key = (a, b) => a * 4096 + b; for (let o = 0; o < n; o += 2) { const q = key(Math.floor((x[o] - minX) / C2), Math.floor((z[o] - minZ) / C2)); let l = cells.get(q); if (!l) cells.set(q, (l = [])); l.push(o); }
-    for (let o = 0; o < n; o++) { const a = Math.floor((x[o] - minX) / C2), b = Math.floor((z[o] - minZ) / C2); let m = 99; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of cells.get(key(a + i, b + j)) || []) if (sid[q] !== sid[o] && Math.abs(y[q] - y[o]) < 2.5) m = Math.min(m, Math.hypot(x[q] - x[o], z[q] - z[o]) - w[q]); for (const p of plazas) m = Math.min(m, Math.hypot(x[o] - p.x, z[o] - p.z) - p.r); eo[o] = m; } }
-  // trasa przez węzły: ciąg próbek [indeks], w kolejności jazdy; „@Nazwa” to cała ulica
-  T.route = (via) => { const out = []; for (let i = 0; i < via.length - 1; i++) { if (via[i + 1][0] === '@') { const r = roads.find((q) => q.S.n === via[i + 1].slice(1)); for (let q = r.a; q < r.b - 14; q++) out.push(q); continue; } const [A, B] = [nodes[via[i]], nodes[via[i + 1]]]; let best = null; for (const a of A.use) for (const b of B.use) if (a.st === b.st && (!best || Math.abs(a.q - b.q) < Math.abs(best[0] - best[1]))) best = [a.q, b.q]; if (!best) throw new Error(`Brak ulicy ${via[i]} - ${via[i + 1]}`); const d = Math.sign(best[1] - best[0]); for (let q = best[0]; q !== best[1]; q += d) out.push(q); } return out; };
+    for (let o = 0; o < n; o++) { const a = Math.floor((x[o] - minX) / C2), b = Math.floor((z[o] - minZ) / C2); let m = 99; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of cells.get(key(a + i, b + j)) || []) if (sid[q] !== sid[o] && Math.abs(y[q] - y[o]) < 2.5 && !(roads[sid[q]].S.deck && roads[sid[o]].S.deck && Math.abs(Math.cos(h[q] - h[o])) > 0.97)) m = Math.min(m, Math.hypot(x[q] - x[o], z[q] - z[o]) - w[q]); for (const p of plazas) if (!p.ghost) m = Math.min(m, Math.hypot(x[o] - p.x, z[o] - p.z) - p.r); eo[o] = m; } }
+  // czy krawędź jezdni w tym miejscu styka się z inną jezdnią na tej samej wysokości
+  { const cells = new Map(), C4 = 16, key = (a, b) => a * 8192 + b, f = (X, Z) => [Math.floor((X - minX) / C4), Math.floor((Z - minZ) / C4)]; for (let o = 0; o < n; o += 2) { const q = key(...f(x[o], z[o])); if (!cells.has(q)) cells.set(q, []); cells.get(q).push(o); }
+    T.beside = (q, side) => { const X = x[q] + nx[q] * side * (w[q] + 0.4), Z = z[q] + nz[q] * side * (w[q] + 0.4), [a, b] = f(X, Z); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(key(a + i, b + j)) || []) if (sid[o] !== sid[q] && Math.abs(y[o] - y[q]) < 2 && (x[o] - X) ** 2 + (z[o] - Z) ** 2 < (w[o] + 1) ** 2) return true; return false; }; }
+  // trasa ulicami przez kolejne punkty planu: najkrótsza droga po węzłach, wynik to ciąg próbek w kolejności jazdy
+  T.route = (via, dirt) => {
+    const near = ([e, m]) => { let bd = 1e18, b = null; for (const nd of Object.values(nodes)) { if (dirt && !nd.use.some((u) => roads[u.st].S.k === 's')) continue; const d = (nd.x + e) ** 2 + (nd.z - m) ** 2; if (d < bd) { bd = d; b = nd; } } return b; }, stops = via.map(near), out = [];
+    // stan to węzeł i kierunek wjazdu, żeby trasa nie zawracała w miejscu ani nie jechała pod prąd
+    let dir = null; for (let i = 0; i < stops.length - 1; i++) {
+      const end = stops[i + 1], S0 = { c: stops[i], d: 0, h: dir, from: null }, best = new Map(), open = new Set([S0]); let fin = null; while (open.size) { let c = null; for (const q of open) if (!c || q.d < c.d) c = q; open.delete(c); if (c.done) continue; c.done = true; if (c.c === end && c.from) { fin = c; break; }
+        for (const u of c.c.use) { const r = roads[u.st], j = r.nd.findIndex(([q, nd]) => nd === c.c && r.a + q === u.q); for (const s of [-1, 1]) { const t = r.nd[j + s]; if (!t) continue; const a = r.a + r.nd[j][0], b = r.a + t[0], len = Math.abs(b - a), hs = (q) => h[clamp(q, r.a, r.b - 1)] + (s < 0 ? Math.PI : 0), k = c.h === null ? 1 : Math.cos(hs(a + s * Math.min(6, len >> 1)) - c.h);
+          const d = c.d + len * (dirt ? (r.S.k === 's' ? 1 : 6) : r.S.k === 's' ? 5 : r.S.w < 7 ? 1.25 : 1) * (r.S.one && s < 0 ? 4 : 1) + (k < -0.5 ? 600 : k < 0.3 ? 25 : 0), key = b, old = best.get(key + s * 0.25); if (old && old.d <= d) continue; if (old) open.delete(old); const n = { c: t[1], d, h: hs(b - s * Math.min(6, len >> 1)), from: c, a, b }; best.set(key + s * 0.25, n); open.add(n); } } }
+      if (!fin) throw new Error('Brak drogi ' + via[i] + ' - ' + via[i + 1]); dir = fin.h; const legs = []; for (let c = fin; c.from; c = c.from) legs.unshift(c); for (const { a, b } of legs) { const d = Math.sign(b - a); for (let q = a; q !== b; q += d) out.push(q); }
+    } return out; };
   T.finishS = n; T.startS = roads.find((r) => r.S.n === SPAWN.street).a + SPAWN.s;
   return T;
 }
