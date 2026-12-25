@@ -21,13 +21,14 @@ const pt = {};
 // a gracz przesuwa je w poprzek drogi (reach). Przy małej prędkości i poza drogą gracz ma pełny skręt.
 export function assistSteer(C, player, l) {
   const v = C.fwd, T = C.track; if (!l?.follow || v < 5 || C.d === undefined || Math.abs(C.d) > C.hw + 6 || C.air || C.stun > 0.3) return player;
-  const out = clamp((Math.abs(C.d) - C.hw) / 3, 0, 1), look = 6 + v * 0.45, edge = clamp(C.d, -l.lane * C.hw, l.lane * C.hw); T.pointAt(C.s + look, edge, pt);
+  const out = clamp((Math.abs(C.d) - C.hw) / 3, 0, 1), look = 6 + v * 0.45, edge = clamp(C.d, -l.lane * C.hw, l.lane * C.hw); if (T.ahead) { if (C.drift > 0.05 || !T.ahead(C, look, l.lane, pt)) return player; } else T.pointAt(C.s + look, edge, pt);
   const dx = pt.x - C.p[0], dz = pt.z - C.p[2], R = C.R, ang = Math.atan2(-(dx * R[0] + dz * R[6]), dx * R[2] + dz * R[8]);
   if (Math.abs(ang) > 1.1 + 0.4 * C.drift) return player;
   const need = (2 * v * Math.sin(ang + C.beta * (0.5 - 1.5 * C.drift))) / look, a = clamp(need / yawLimit(T, C.surf, v, HOLD(C, C.surf, v)), -1, 1);
   if (C.drift > 0.3) return clamp(a * 1.05 + player * 0.12, -1, 1); // w drifcie kąt daje klawisz, a tor pilnuje droga
   const fast = clamp((v - 9) / 9, 0, 1) * (1 - out * 0.6), reach = 1 + (l.reach - 1) * fast;
-  return clamp(a * l.follow * (1 - 0.35 * Math.abs(player) * (a * player < 0 ? 1 : 0)) + player * reach, -1, 1);
+  const s = clamp(a * l.follow * (1 - 0.35 * Math.abs(player) * (a * player < 0 ? 1 : 0)) + player * reach, -1, 1);
+  return T.ahead ? s + (player - s) * clamp((Math.abs(player) - 0.2) * 2, 0, 1) : s; // w mieście ulica tylko prostuje auto, a wciśnięty klawisz zawsze skręca do końca
 }
 // Zwraca { gas, brake } po korekcie; nie dodaje gazu, tylko odpuszcza i hamuje, gdy zakręt jest za szybki.
 export function assistBrake(C, i, prof, k = 1) {

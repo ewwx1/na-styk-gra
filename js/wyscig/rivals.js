@@ -16,13 +16,16 @@ export class Rivals {
   constructor(engine) { this.g = engine; this.all = []; this.out = []; this.seq = 0; this.got = new Map(); this.quiet = new Map(); }
   // spis: [{ id, name, build, bot: poziom | 0, slot, frail }]
   set(list) {
-    this.clear(); const g = this.g, T = g.T;
-    for (const o of list.slice(0, MAX - 1)) {
-      const p = normalize(o.build), spec = buildSpec({ ...p, name: o.name }), C = makeCar(spec, T), M = buildCar(spec, livery(p), T.winter, p); C.frail = o.frail ?? 1; const [s, d] = slot(T, o.slot); placeCar(C, s, d);
+    this.clear(); for (const o of list.slice(0, MAX - 1)) this.add(o);
+    this.out = []; this.got.clear(); this.quiet.clear();
+  }
+  // w mieście znajomi wjeżdżają i znikają w trakcie jazdy, więc auto można dołożyć w każdej chwili
+  add(o) {
+    const g = this.g, T = g.T; {
+      const p = normalize(o.build), spec = buildSpec({ ...p, name: o.name }), C = makeCar(spec, T), M = buildCar(spec, livery(p), T.winter, p); C.frail = o.frail ?? 1; const [s, d] = T.city ? [T.startS, 0] : slot(T, o.slot); placeCar(C, s, d);
       if (o.bot) for (let i = 0; i < 90; i++) stepCar(C, IDLE, STEP, null);
       g.scene.add(M.root); M.lights?.(g.L.night ? 1 : 0); this.all.push({ ...o, C, M, drive: o.bot ? makeBot(T, spec, o.bot) : null, pp: [...C.p], pq: [...C.q], fin: 0, lane: d, C0: 0, still: 0, seen: -1, kick: [0, 0, 0], st: null, shown: 0 }); C.lane = d;
     }
-    this.out = []; this.got.clear(); this.quiet.clear();
   }
   clear() { for (const r of this.all) { r.M.root.removeFromParent(); r.M.dispose(); } this.all = []; }
   drop(id) { const i = this.all.findIndex((r) => r.id === id); if (i < 0) return; const [r] = this.all.splice(i, 1); r.M.root.removeFromParent(); r.M.dispose(); }
@@ -74,7 +77,7 @@ export class Rivals {
     for (let i = 0; i < 3; i++) { r.kick[i] *= Math.exp(-dt * 4.5); const v = a[7 + i], want = a[i] + v * age; C.v[i] = v + r.kick[i]; C.p[i] += C.v[i] * dt; const e = want - C.p[i]; far += e * e; C.p[i] += e * k * (Math.abs(r.kick[0]) + Math.abs(r.kick[2]) > 0.8 ? 0.35 : 1); C.w[i] = a[10 + i]; }
     if (far > 100) C.p = a.slice(0, 3); const w = C.w, q = a.slice(3, 7), h = age / 2, [x, y, z, u] = q; let t = [x + h * (w[0] * u + w[1] * z - w[2] * y), y + h * (w[1] * u + w[2] * x - w[0] * z), z + h * (w[2] * u + w[0] * y - w[1] * x), u - h * (w[0] * x + w[1] * y + w[2] * z)];
     const s = C.q[0] * t[0] + C.q[1] * t[1] + C.q[2] * t[2] + C.q[3] * t[3] < 0 ? -1 : 1, m = 1 - Math.exp(-dt * 16); t = C.q.map((v, i) => lerp(v, t[i] * s, m)); const l = Math.hypot(...t) || 1; C.q = t.map((v) => v / l); rot(C);
-    C.steer = a[13]; C.rpm = a[14]; C.brakeIn = a[15]; C.speed = Math.hypot(...C.v); C.fwd = C.v[0] * C.R[2] + C.v[1] * C.R[5] + C.v[2] * C.R[8]; const P = (this.P ||= {}); this.g.T.project(C.p[0], C.p[2], P); if (P.i >= 0) { C.s = P.s; C.d = P.d; } for (const o of C.wheels) { o.rot += (C.fwd / C.spec.wheelR) * dt; o.comp = 0.02; }
+    C.steer = a[13]; C.rpm = a[14]; C.brakeIn = a[15]; C.speed = Math.hypot(...C.v); C.fwd = C.v[0] * C.R[2] + C.v[1] * C.R[5] + C.v[2] * C.R[8]; const P = (this.P ||= {}); this.g.T.layer?.(C.p[1]); this.g.T.project(C.p[0], C.p[2], P); if (P.i >= 0) { C.s = P.s; C.d = P.d; } for (const o of C.wheels) { o.rot += (C.fwd / C.spec.wheelR) * dt; o.comp = 0.02; }
   }
   // ---------- obraz ----------
   draw(a, dt, now) {

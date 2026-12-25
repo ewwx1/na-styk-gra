@@ -19,7 +19,7 @@
 
 <main id="menu">
   <header class="top"><h1 class="logo" aria-label="Na styk">Na styk</h1><span id="cash"></span></header>
-  <div class="seg" id="modes" role="tablist" aria-label="Tryb gry"><button role="tab" data-mode="solo">Na czas</button><button role="tab" data-mode="cup">Mistrzostwa</button><button role="tab" data-mode="net">Ze znajomymi</button></div>
+  <div class="seg" id="modes" role="tablist" aria-label="Tryb gry"><button role="tab" data-mode="free">Miasto</button><button role="tab" data-mode="solo">Na czas</button><button role="tab" data-mode="cup">Mistrzostwa</button><button role="tab" data-mode="net">Ze znajomymi</button></div>
   <div class="body"><div id="lead"></div>
   <section id="s-map"><h2>Odcinek</h2><div class="pick" id="maps"></div></section>
   <div id="s-extra"></div>
@@ -35,7 +35,8 @@
   <div id="notes"></div>
   <div id="clock"><b id="time">0:00.00</b><span id="gate">Bramka 0 z 17</span></div>
   <div id="delta"></div><ol id="field" hidden></ol>
-  <svg id="map" aria-hidden="true"></svg>
+  <svg id="map" aria-hidden="true"></svg><canvas id="cmap" width="352" height="352" role="button" aria-label="Mapa miasta"></canvas>
+  <div id="drift" hidden><b></b><em></em><i></i></div><button id="spot" hidden></button>
   <div id="toast" role="status"></div>
   <div id="count" hidden></div>
   <div id="dash"><svg viewBox="0 0 176 8" preserveAspectRatio="none" aria-hidden="true"><path class="bg" d="M0 4H176"/><path class="rd" id="red" d="M0 4H176"/><path class="fg" id="rev" d="M0 4H176"/></svg><em id="gear">1</em><b id="kmh">0</b><small>km/h</small><div id="adr"><i></i><span>Dopalanie <kbd>E</kbd></span></div><div id="bst" hidden><i></i><span>0,0 bar</span></div></div>
@@ -47,7 +48,7 @@
   <div class="gh"><div><h2 id="gname"></h2><small id="gbase"></small></div><span id="gcash"></span></div>
   <div id="gstat"></div><div id="gjob" role="status" hidden></div><div id="gtabs" hidden></div><div id="gbody"></div>
   <button id="gwalk">Chodź po garażu</button>
-  <div class="gf"><button id="gout">Menu</button><button id="gdrive">Na odcinek</button></div>
+  <div class="gf"><button id="gout">Menu</button><button id="gdrive">Na odcinek</button><button id="gcity">Na miasto</button></div>
 </section>
 <div id="walk" hidden><i id="wdot"></i><button id="wout">Wróć do panelu</button><div id="wact"><b id="wname" hidden></b><button id="wuse" hidden></button><button id="whood" hidden></button></div><div id="whint"></div></div>
 <div id="tags" hidden></div>
@@ -59,6 +60,7 @@
   <button id="tb">Hamulec</button><button id="th">Ręczny</button><button id="to">Moc</button><button id="tg">Gaz</button>
 </div>
 
+<div id="ride" hidden><i></i><b></b></div>
 <div id="panel" hidden><div id="card" role="dialog" aria-modal="true"></div></div>
 <div id="fail" hidden></div>
 <div id="fps" hidden></div>

@@ -41,13 +41,13 @@ export function makeCar(spec, track) {
   return C;
 }
 
-export function placeCar(C, s, d = 0, speed = 0) {
+export function placeCar(C, s, d = 0, speed = 0, back = false) {
   const T = C.track, pt = T.pointAt(s, d, {}), sp = C.spec;
   const y = T.heightAt(pt.x, pt.z);
   C.p = [pt.x, y + sp.h + 0.05, pt.z];
   const nrm = T.normalAt(pt.x, pt.z, {});
   // orientacja: yaw + nachylenie terenu
-  const f = [Math.sin(pt.h), 0, Math.cos(pt.h)], u = [nrm.x, nrm.y, nrm.z];
+  const e = back ? -1 : 1, f = [Math.sin(pt.h) * e, 0, Math.cos(pt.h) * e], u = [nrm.x, nrm.y, nrm.z];
   const df = f[0] * u[0] + f[1] * u[1] + f[2] * u[2];
   for (let i = 0; i < 3; i++) f[i] -= df * u[i];
   const fl = Math.hypot(...f); f[0] /= fl; f[1] /= fl; f[2] /= fl;
@@ -95,14 +95,16 @@ function tyre(alpha, peak) {
   return alpha < 0 ? -f : f;
 }
 // opony: osobny mnożnik na suchy szuter, błoto po deszczu, piasek, śnieg i lód
-export const TYRE = (C, surf) => { const s = C.spec; const T = C.track; return (T.winter ? (surf === 1 ? s.ice : s.snow) : T.wet ? s.mud : T.desert ? s.sand : s.sum) ?? 1; };
+// w mieście liczy się asfalt: terenowy klocek bieżnika trochę na nim pływa
+export const TYRE = (C, surf) => { const s = C.spec; if (surf >= 4) return 1 - 0.6 * Math.abs((s.sum ?? 1) - 1); const T = C.track; return (T.winter ? (surf === 1 ? s.ice : s.snow) : T.wet ? s.mud : T.desert ? s.sand : s.sum) ?? 1; };
 // przyczepność w zakręcie z dociskiem nadwozia przy danej prędkości
 export const HOLD = (C, surf, v) => TYRE(C, surf) * C.spec.grip * (1 + aeroK(C.spec) * v * v);
 export const aeroK = (s) => 0.8 * (s.aero || 0) / (s.m * G);
-export const GRIP = (T, surf) => (surf === 1 ? 0.8 : surf === 2 ? 1.05 : surf === 3 ? T.map.grip.off : T.map.grip.road);
+export const GRIP = (T, surf) => (surf === 1 ? 0.8 : surf === 2 ? 1.05 : surf === 3 ? T.map.grip.off : surf === 4 ? T.map.grip.asphalt : surf === 5 ? T.map.grip.cobble : T.map.grip.road);
 
 // in: { gas 0..1, brake 0..1, steer -1..1 (+ prawo), hand 0/1 }
 export function stepCar(C, inp, dt, world) {
+  C.track.layer?.(C.p[1]);   // na mapie miasta: most czy ulica pod nim
   const sp = C.spec, T = C.track, R = C.R, p = C.p, v = C.v, w = C.w, m = sp.m, fx0 = C.fx;
   const lx = R[0], ly = R[3], lz = R[6], ux = R[1], uy = R[4], uz = R[7], fx = R[2], fy = R[5], fz = R[8];
   const vF = v[0] * fx + v[1] * fy + v[2] * fz, vL = v[0] * lx + v[1] * ly + v[2] * lz;
@@ -313,7 +315,7 @@ export function stepCar(C, inp, dt, world) {
   rot(C);
 
   C.hit *= Math.exp(-dt * 5);
-  if (world) collide(C, world);
+  if (world) { collide(C, world); if (world.walls) hitWalls(C, world); }
   T.project(p[0], p[2], PR);
   C.s = PR.i < 0 ? C.s : PR.s; C.d = PR.i < 0 ? 999 : PR.d; C.hw = PR.w; C.surf = PR.surf; C.idx = PR.i;
   const gh = T.heightAt(p[0], p[2]);
@@ -364,3 +366,20 @@ function collide(C, world) {
     if (f > 0.03 && f > C.hit * 0.8) { C.hit = f; C.hitX = -Math.sign(RD.local) * Math.sign(1); C.hitAt = [C.p[0] + RD.rx, C.p[1], C.p[2] + RD.rz]; C.hitNew = f; C.hitKind = o.kind; }
   });
 }
+
+// Ściany domów i poręcze mostów: odcinek z normalną na zewnątrz. Liczy się róg auta, który wszedł najgłębiej.
+function hitWalls(C, world) {
+  const { p, v, w, R } = C, m = C.spec.m, Iy = C.spec.inertia[1], fl = Math.hypot(R[2], R[8]) || 1, fx = R[2] / fl, fz = R[8] / fl, hw = C.spec.W / 2, hl = C.spec.L / 2;
+  world.walls(p[0], p[2], (o) => {
+    if (p[1] < o.y0 || p[1] > o.y1 || (p[0] - o.ax) * o.nx + (p[2] - o.az) * o.nz < -1) return; let pen = 0, lx = 0, lz = 0;
+    for (const [a, b] of CORNER) { const rx = fz * a * hw + fx * b * hl, rz = -fx * a * hw + fz * b * hl, dx = p[0] + rx - o.ax, dz = p[2] + rz - o.az, d = dx * o.nx + dz * o.nz, t = dx * o.tx + dz * o.tz; if (d < pen && d > -3 && t >= 0 && t <= o.len) { pen = d; lx = a * hw; lz = b * hl; } }
+    if (!pen) return; const rx = fz * lx + fx * lz, rz = -fx * lx + fz * lz, { nx, nz } = o; p[0] -= nx * pen; p[2] -= nz * pen;
+    const cx = v[0] + w[1] * rz, cz = v[2] - w[1] * rx, vn = cx * nx + cz * nz; if (vn >= 0) return;
+    const rn = rz * nx - rx * nz, soft = o.kind === 'rail' || o.kind === 'soft', j = (-(1 + (soft ? 0.25 : 0.14)) * vn) / (1 / m + (rn * rn) / Iy);
+    v[0] += (j * nx) / m; v[2] += (j * nz) / m; w[1] += (rn * j * 0.6) / Iy;
+    const vt = cx * o.tx + cz * o.tz, jt = clamp(-vt * m * 0.4, -0.14 * j, 0.14 * j); v[0] += (jt * o.tx) / m; v[2] += (jt * o.tz) / m;
+    const f = Math.min(1, -vn / 12), dv = j / m; if (dv > 2.4) { hurt(C, lx, lz, dv * (soft ? 0.6 : 0.85)); (C.dents ||= []).push({ x: lx, z: lz, k: clamp(dv / 13, 0, 1), dir: [nx, nz] }); }
+    if (f > 0.03 && f > C.hit * 0.8) { C.hit = f; C.hitX = -Math.sign(lx); C.hitAt = [p[0] + rx, p[1], p[2] + rz]; C.hitNew = f; C.hitKind = o.kind === 'rock' ? 'rock' : 'car'; }
+  });
+}
+const CORNER = [[1, 1], [-1, 1], [1, -1], [-1, -1]];

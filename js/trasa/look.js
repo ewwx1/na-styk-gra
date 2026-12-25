@@ -25,7 +25,7 @@ const COND = {
   rain: { cap: 1.25, sunRGB: [1.5, 1.55, 1.6], ambTop: [0.44, 0.50, 0.57], ambBot: [0.15, 0.16, 0.14], fog: [0.40, 0.45, 0.50], fogSun: [0.50, 0.54, 0.58], fogD: 0.0026, exposure: 0.62, sat: 0.94, tint: [0.985, 1.0, 1.02], sky: [0.42, 0.47, 0.54], gray: 0.88, dust: '#8d867a', rain: true },
   night: { cap: 1.1, sunRGB: [0.40, 0.52, 0.80], ambTop: [0.030, 0.045, 0.085], ambBot: [0.012, 0.016, 0.026], fog: [0.018, 0.028, 0.052], fogSun: [0.06, 0.08, 0.12], fogD: 0.0021, exposure: 0.92, sat: 1.0, tint: [0.98, 1.0, 1.03], sky: [0.028, 0.040, 0.075], gray: 0.55, night: true },
 };
-export const lookOf = (map) => ({ ...LOOK[map.season], sky: [1, 1, 1], gray: 0, ...(map.cond ? COND[map.cond] : {}) });
+export const lookOf = (map) => ({ ...LOOK[map.season], sky: [1, 1, 1], gray: 0, ...(map.cond ? COND[map.cond] : {}), ...(map.look || {}) });
 export const v3s = (a) => `vec3(${a.map((v) => v.toFixed(4)).join(',')})`;
 
 // mgła zależna od kierunku słońca; stałe wpisane w shader przy ładowaniu mapy

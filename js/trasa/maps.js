@@ -1,5 +1,7 @@
 // Odcinki specjalne. Każdy segment: [długość m, skręt w stopniach (+ prawo), nachylenie %, opcje]
 // opcje: w = szerokość drogi, b = przechył zakrętu w stopniach, j = hopa (wysokość m), s = nawierzchnia ('ice' | 'water')
+import { CITY } from '../miasto/plan.js';
+
 export const MAPS = {
   bory: {
     id: 'bory', name: 'Bory', place: 'Letni las, suchy szuter', season: 'summer', seed: 11,
@@ -135,4 +137,6 @@ MAPS.bory2 = back({ ...MAPS.bory, seg: [...MAPS.bory.seg.slice(0, -2), [70, 0, 0
 // Zjazd to pierwsze 7,3 km Przełęczy od góry
 const ZJAZD = []; { let m = 0; for (const q of MAPS.przelecz.seg) { if ((m += q[0]) > 7300) break; ZJAZD.push(q); } ZJAZD.push([130, 0, 0], [70, 0, 0]); }
 MAPS.przelecz2 = back({ ...MAPS.przelecz, seg: ZJAZD }, { id: 'przelecz2', name: 'Zjazd', place: 'Zimowy świt, od mety', seed: 48 });
+// Miasto do swobodnej jazdy to nie odcinek: przeglądanie MAPS go pomija, wyjeżdża się do niego z garażu
+Object.defineProperty(MAPS, 'warszawa', { value: CITY });
 export const ORDER = ['gran', 'bory', 'bory2', 'kamionka', 'wydmy', 'przelecz2', 'przelecz', 'kanion'];

@@ -8,7 +8,7 @@ export const kindOf = (m) => { const M = MAPS[m]; return M.season === 'winter' ?
 const NAMES = [['szuter', 'sum'], ['błoto', 'mud'], ['piasek', 'sand'], ['śnieg', 'snow'], ['lód', 'ice']];
 // Opis drogi bierze się z przebiegu odcinka, więc po zmianie trasy sam się zgadza
 export function road(m) {
-  const k = kindOf(m), ice = MAPS[m].seg.reduce((a, [l, , , q]) => a + (q?.s === 'ice' ? l : 0), 0);
+  if (MAPS[m].city) return 'asfalt, bruk i szuter'; const k = kindOf(m), ice = MAPS[m].seg.reduce((a, [l, , , q]) => a + (q?.s === 'ice' ? l : 0), 0);
   if (k === 'snow') return `ubity śnieg${ice ? `, lód przez ${ice < 1000 ? Math.round(ice / 10) * 10 + '\u00a0m' : pl((ice / 1000).toFixed(1)) + '\u00a0km'}` : ''}`;
   return { mud: 'deszcz, błoto na szutrze', sand: 'luźny piasek', sum: 'suchy szuter' }[k];
 }
