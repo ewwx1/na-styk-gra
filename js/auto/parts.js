@@ -187,7 +187,9 @@ const EXTRA = { sc: 'none', exh: 'e0', intake: 'i0', ecu: 'c0', brk: 'b0', tyre:
 export const RIMS = ['Seryjne', 'Pięć ramion', 'Szprychowe', 'Rajdowe', 'Turbinowe'], HOODS = ['Seryjna', 'Wloty', 'Czerpak'], WHEELS = ['Seryjna', 'Zamsz, trzy ramiona', 'Płaska rajdowa'], TRIMS = ['Tkanina', 'Czarny zamsz', 'Skóra', 'Goła blacha'];
 // masa części seryjnych jest już w masie nadwozia, więc liczy się tylko różnica
 const EXTRA_MASS = EXHS.e0.mass + INTAKES.i0.mass + BRAKES.b0.mass + TYRES.t0.mass + COOLS.q0.mass + CLUTCHES.s0.mass;
-export const LIMITS = { boost: [0.1, 1.8, 0.05], psc: [0.2, 1.1, 0.05], top: [150, 260, 5], ride: [-30, 40, 5], stiff: [70, 140, 5], split: [25, 65, 5], lock: [0, 100, 10] };
+export const LIMITS = { boost: [0.1, 1.8, 0.05], psc: [0.2, 1.1, 0.05], top: [150, 260, 5], ride: [-30, 40, 5], stiff: [70, 140, 5], split: [25, 65, 5], lock: [0, 100, 10], ballast: [0, 100, 10], lz: [-150, 150, 10], lx: [-50, 50, 5] };
+// Wyważenie: akumulator, koło zapasowe i narzędzia (GEAR kg, są już w masie auta) da się przełożyć razem z obciążnikami. lz: cm do przodu, lx: cm w prawo od miejsca fabrycznego.
+export const GEAR = 60;
 
 // Miejsce BMW E34 zajęła Delta. Zapisane E34 zmienia nadwozie, a części, nazwa i wygląd idą za nim; nietknięte seryjne E34 staje się seryjną Deltą.
 const OLD = { engine: 'r6', turbo: 'none', gearbox: 'g5', susp: 'semi', drive: 'rwd' };
@@ -201,7 +203,7 @@ export function normalize(p) {
   for (const k of Object.keys(KINDS)) if (k !== 'stage') o[k] = known(k, p?.[k]) ? p[k] : s[k] ?? EXTRA[k];
   o.out = OUTS.filter((k) => Array.isArray(p?.out) && p.out.includes(k)); if (o.out.includes('engine')) { o.turbo = o.sc = 'none'; if (!o.out.includes('intake')) o.out.push('intake'); } // osprzęt schodzi razem z silnikiem
   o.free = FREE.filter((k) => Array.isArray(p?.free) && p.free.includes(k) && has(o, k)); // niedokręcone
-  o.stage = clamp(p?.stage | 0, 0, STAGES.length - 1); for (const k of ['top', 'ride', 'stiff', 'split']) o[k] = num(k, s[k]); o.lock = num('lock', 40); // starsze zapisy nie mają blokady centralnej
+  o.stage = clamp(p?.stage | 0, 0, STAGES.length - 1); for (const k of ['top', 'ride', 'stiff', 'split']) o[k] = num(k, s[k]); o.lock = num('lock', 40); for (const k of ['ballast', 'lz', 'lx']) o[k] = num(k, 0); // starsze zapisy nie mają blokady centralnej ani wyważenia
   o.psc = o.sc === 'none' ? 0 : Math.min(num('psc', SCS[o.sc].max), pressMax(o));
   o.boost = o.turbo === 'none' ? 0 : Math.min(num('boost', s.boost || 0.5), boostMax(o)); const hex = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v : null);
   o.paint = hex(p?.paint); o.acc = hex(p?.acc); o.wing = clamp(p?.wing ?? b.look.wing, 0, 2) | 0; o.pods = [0, 2, 4].includes(p?.pods) ? p.pods : b.look.pods; o.rim = clamp(p?.rim | 0, 0, RIMS.length - 1); o.hoodv = clamp(p?.hoodv | 0, 0, HOODS.length - 1); o.rimc = hex(p?.rimc); o.swh = clamp(p?.swh | 0, 0, WHEELS.length - 1); o.trim = clamp(p?.trim | 0, 0, TRIMS.length - 1); o.num = /^\d{1,3}$/.test(p?.num) ? p.num : null; return o;
@@ -243,10 +245,10 @@ export const scAt = (k, rn) => { const S = SCS[k]; return S.max ? 1 - S.shape + 
 
 export function buildSpec(p) {
   p = normalize(p); const b = BASES[p.base], E = ENGINES[p.engine], T = TURBOS[p.turbo], X = GEARBOXES[p.gearbox], U = SUSPS[p.susp], D = DRIVES[p.drive], Q = SCS[p.sc], Eh = EXHS[p.exh], In = INTAKES[p.intake], Cu = ECUS[p.ecu], Br = BRAKES[p.brk], Ty = TYRES[p.tyre], Kt = KITS[p.kit], Co = COOLS[p.cool], Cl = CLUTCHES[p.clutch], Df = DIFFS[p.diff];
-  const m = Math.round(b.body + E.mass + T.mass + X.mass + U.mass + D.mass + Q.mass + Eh.mass + In.mass + Br.mass + Ty.mass + Co.mass + Cl.mass + Df.mass - EXTRA_MASS + LIGHTS[p.light].mass + Kt.mass), red = E.red + STAGES[p.stage].red + Cu.red, s = p.stiff / 100, ride = p.ride / 1000, top = p.top / 3.6;
+  const m = Math.round(b.body + E.mass + T.mass + X.mass + U.mass + D.mass + Q.mass + Eh.mass + In.mass + Br.mass + Ty.mass + Co.mass + Cl.mass + Df.mass - EXTRA_MASS + LIGHTS[p.light].mass + Kt.mass) + p.ballast, load = GEAR + p.ballast, red = E.red + STAGES[p.stage].red + Cu.red, s = p.stiff / 100, ride = p.ride / 1000, top = p.top / 3.6;
   // cięższy silnik przesuwa środek masy do przodu
-  const cg = clamp(b.cg + (E.mass + Q.mass - ENGINES[b.stock.engine].mass) / m * 0.45, 0.46, 0.56);
-  const spec = { id: b.id, base: b.id, swh: p.swh, trim: p.trim, name: p.name, m, wb: b.wb, cg, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
+  const cg0 = clamp(b.cg + (E.mass + Q.mass - ENGINES[b.stock.engine].mass) / (m - p.ballast) * 0.45, 0.46, 0.56), cg = cg0 + load * p.lz / 100 / m / b.wb;
+  const spec = { id: b.id, base: b.id, swh: p.swh, trim: p.trim, name: p.name, m, wb: b.wb, cg, cg0, cgx: -load * p.lx / 100 / m, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
     idle: E.idle, redline: red, cyl: E.cyl, snd: E.snd, vg: X.r.map((r) => r * top), shiftT: X.shift * Cl.k, cap: X.cap, boost: p.boost, turbo: p.turbo, lag: T.lag * Eh.lag, hold: Cu.lag || 0, pops: !!Cu.pops, intake: In.hi, gbx: X.shift < 0.2 ? 1 : 0, psc: p.psc, sc: Q.type || null, exh: Eh.lvl, press: +(p.boost + p.psc).toFixed(2), front: p.drive === 'awd' ? p.split / 100 : 0, lock: p.drive === 'awd' ? p.lock / 100 : 0,
     torque: (rpm) => naTorque(p.engine, p.stage, rpm) * Eh.k * Cu.k * Co.k * (In.k + In.hi * clamp(rpm / red, 0, 1) ** 2) * (1 - Q.loss * clamp(rpm / red, 0, 1)), scp: (rn) => p.psc * scAt(p.sc, rn), spool: (rn) => spoolAt(p.turbo, rn),
     worn: Object.fromEntries(['engine', 'gearbox', 'susp'].map((k) => [k, 1 - stateOf(p[k])[0] / 100])),   // zużycie części ze złomowiska, tylko dla dźwięku
@@ -265,3 +267,5 @@ export function stats(p) {
   let b0 = 0; { const B = makeCar(s, flat); placeCar(B, 0, 0, 27.78); const z = B.p[2]; let q = 0; do { stepCar(B, { gas: 0, brake: 1, steer: 0, hand: 0 }, STEP, null); q += STEP; } while (B.fwd > 0.6 && q < 12); b0 = B.p[2] - z; }
   return { stop: b0, hp: Math.round(hp.hp), hpAt: hp.n, nm: Math.round(nm.nm), nmAt: nm.n, m: s.m, t100: t < 25 ? t : null, top: Math.round(s.vg.at(-1) * 3.6), slip: d.some((q) => q.raw > s.cap + 1), front: Math.round((1 - 0) * s.cg * 100) };
 }
+// cztery wagi pod kołami [kg]: lewy przód, prawy przód, lewy tył, prawy tył
+export function corners(s) { const l = 0.5 + s.cgx / s.tw; return [s.cg * l, s.cg * (1 - l), (1 - s.cg) * l, (1 - s.cg) * (1 - l)].map((k) => Math.round(s.m * k)); }

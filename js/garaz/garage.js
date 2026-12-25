@@ -7,6 +7,8 @@ import { buildCockpit, EYE } from '../auto/cockpit.js';
 import { boltTurn } from '../dzwiek/tools.js';
 import { scars } from '../wyscig/rivals.js';
 import { normalize, buildSpec, livery, TURBOS, GEARBOXES, SUSPS, ENGINES, STAGES, KINDS, SCS, KITS, has, blocked, looks } from '../auto/parts.js';
+// W garażu nadwozie stoi zawsze w tym samym miejscu podnośnika, bez względu na wyważenie
+const standing = (p) => { const s = buildSpec(p); return { ...s, cg: s.cg0, cgx: 0 }; };
 
 export const WRENCHES = [8, 10, 13, 17, 19, 22];
 // tablica z kluczami na ścianie nad stołem: środek, odstęp i wysokość rzędu
@@ -80,14 +82,14 @@ export class Garage {
   blob() { if (!this.mB) { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'); x.fillStyle = 'rgba(0,0,0,.16)'; for (let i = 0; i < 16; i++) { x.beginPath(); x.roundRect(2 + i, 3 + i, 60 - 2 * i, 122 - 2 * i, 18); x.fill(); } this.mB = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.8, depthWrite: false }); } const o = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.9), this.mB); o.renderOrder = 1; o.matrixAutoUpdate = false; this.scene.add(o); return o; }
   unpark(o) { if (!o.car) return; o.car.root.removeFromParent(); o.car.dispose(); o.blob.removeFromParent(); o.blob.geometry.dispose(); o.car = null; }
   stand(o) { o.car.root.position.set(o.at[0], o.car.spec.h, o.at[1]); o.car.root.rotation.y = o.at[2]; o.blob = o.car.blob ||= this.blob(); o.blob.matrixAutoUpdate = false; o.blob.matrixWorldNeedsUpdate = true; o.blob.matrix.multiplyMatrices(M4(o.at[0], 0.008, o.at[1], 0, o.at[2]), M4(0, 0, 0, -Math.PI / 2)); }
-  build1() { const o = this.others.find((q) => !q.car); if (!o) return; const p = normalize(o.p), sp = buildSpec(p), C = o.car = buildCar(sp, livery(p), 'clean', p); C.root.traverse((q) => { if (q.isMesh && (q.material === C.mats.suit || q.material === C.mats.helmet)) q.visible = false; }); C.crew[2].visible = false; C.brake(0); C.wheels.forEach((w, i) => w.pivot.position.set((i % 2 ? -1 : 1) * sp.tw / 2, -sp.h + sp.wheelR, (i < 2 ? 1 - sp.cg : -sp.cg) * sp.wb)); this.scene.add(C.root); this.stand(o); }
+  build1() { const o = this.others.find((q) => !q.car); if (!o) return; const p = normalize(o.p), sp = standing(p), C = o.car = buildCar(sp, livery(p), 'clean', p); C.root.traverse((q) => { if (q.isMesh && (q.material === C.mats.suit || q.material === C.mats.helmet)) q.visible = false; }); C.crew[2].visible = false; C.brake(0); C.wheels.forEach((w, i) => w.pivot.position.set((i % 2 ? -1 : 1) * sp.tw / 2, -sp.h + sp.wheelR, (i < 2 ? 1 - sp.cg : -sp.cg) * sp.wb)); this.scene.add(C.root); this.stand(o); }
   // na spacerze cień lampy obejmuje całą halę, przy podnośniku tylko auto, za to dokładniej
   shade(all) { const c = this.key.shadow.camera; Object.assign(c, all ? { left: -9, right: 9, top: 11, bottom: -6, near: -6, far: 22 } : { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 14 }); c.updateProjectionMatrix(); }
   open(p) { this.build(); this.bench = false; this.e.mode = 'garage'; this.view = 'all'; this.liftT = this.hoodT = 0; this.mem = {}; this.e.post.look(LOOKG); this.e.post.first = true; this.setCar(p); this.rest(); this.snap = true; }
   close() { this.cancel(); const e = this.e; this.clear(); this.park([]); e.post.look(e.L); e.post.first = true; e.mode = 'menu'; }
   clear() { this.mv = this.fr = null; if (this.wkP) this.wkP.removeFromParent(); this.car?.dispose(); this.car?.root.removeFromParent(); this.car = null; for (const k of ['eng', 'gbx', 'drv', 'kit', 'exh', 'ecu']) { dispose(this[k]); this[k] = null; } for (const s of this.sus || []) dispose(s); this.sus = []; if (this.M) for (const m of Object.values(this.M)) m.dispose(); this.M = null; this.bolts = []; }
   setCar(p) {
-    this.clear(); p = this.p = normalize(p); const sp = this.spec = buildSpec(p), liv = livery(p), M = this.M = partMats(liv.acc), C = this.car = buildCar(sp, liv, 'clean', p); this.scene.add(C.root); C.root.traverse((o) => { if (o.isMesh && (o.material === C.mats.suit || o.material === C.mats.helmet)) o.visible = false; }); C.crew[2].visible = false; const D = this.hurt?.(p), X = { spec: sp }; if (D) { scars(X, D); for (const d of X.dents) C.dent(d); } this.arms.updateMatrix(); this.under ||= this.blob(); this.under.matrix.copy(M4(0, 0.007, (C.S.nose + C.S.tail) / 2, -Math.PI / 2)); this.under.matrixWorldNeedsUpdate = true;
+    this.clear(); p = this.p = normalize(p); const sp = this.spec = standing(p), liv = livery(p), M = this.M = partMats(liv.acc), C = this.car = buildCar(sp, liv, 'clean', p); this.scene.add(C.root); C.root.traverse((o) => { if (o.isMesh && (o.material === C.mats.suit || o.material === C.mats.helmet)) o.visible = false; }); C.crew[2].visible = false; const D = this.hurt?.(p), X = { spec: sp }; if (D) { scars(X, D); for (const d of X.dents) C.dent(d); } this.arms.updateMatrix(); this.under ||= this.blob(); this.under.matrix.copy(M4(0, 0.007, (C.S.nose + C.S.tail) / 2, -Math.PI / 2)); this.under.matrixWorldNeedsUpdate = true;
     C.wheels.forEach((w, i) => { const f = i < 2, s = i % 2 ? -1 : 1; w.home = [s * sp.tw / 2, -sp.h + sp.wheelR, (f ? 1 - sp.cg : -sp.cg) * sp.wb]; w.pivot.position.set(...w.home); w.pivot.rotation.z = D?.wheel > 0.5 && D.at === i ? -s * 0.09 : 0; });
     this.zE = (C.S.cowlZ + C.S.nose) / 2 - 0.13; this.yE = 0.47 + C.dy; this.bayKit(); this.mount('ecu'); this.mount('engine'); this.mount('gearbox'); this.mount('drive'); this.mount('susp'); this.mount('exh'); this.corners();
   }
@@ -241,7 +243,7 @@ export class Garage {
   // nowe nadwozie w trakcie roboty: kamera i podnośnik zostają tam, gdzie były
   redo(o) { this.setCar({ ...this.p, ...o }); }
   step() {
-    const J = this.job; this.wipe(); J.i++; const s = J.S[J.i]; if (!s) { const k = J.kind, n = J.next; this.job = null; this.spec = buildSpec(n); this.rest(); this.on('done', k, n); return; }
+    const J = this.job; this.wipe(); J.i++; const s = J.S[J.i]; if (!s) { const k = J.kind, n = J.next; this.job = null; this.spec = standing(n); this.rest(); this.on('done', k, n); return; }
     this.grip(null); this.view = s.view; this.liftT = s.lift; this.hoodT = s.hood; this.crane = s.crane || 0; J.left = s.t.map((t, i) => ({ ...t, i, k: 0, off: /^(Odkręć|Spuść|Odłącz|Poluzuj|Zdejmij)/.test(s.text) })); const g = (this.bg ||= new THREE.CylinderGeometry(0.011, 0.011, 0.012, 6)); for (const t of J.left) if (t.size) { const m = new THREE.Mesh(g, this.M.gold); m.scale.setScalar(t.size / 12); (s.raw ? this.car.root : this.car.chassis).add(m); m.position.set(...t.p); t.m = m; this.bolts.push(m); if (!t.off) m.position.y += 0.05; } this.on('step', J.i, s);
   }
   // trzymanie przycisku: obraca śrubę albo wykonuje czynność; zwraca true, gdy cel gotowy

@@ -15,6 +15,8 @@ export const TUNE = {
   drift: 0.27, driftSteer: 0.27, driftK: 5.2, driftTurn: 0.86, driftPush: 0.1,
   // rozdział napędu: ile z różnicy obciążenia osi napędem trafia do obrotu auta i jak mocno spięte osie opierają się w ciasnym skręcie
   driveOver: 1.1, driveUnder: 0.75, driveSlide: 0.4, bind: 0.12,
+  // wyważenie: jak przesunięcie masy względem fabryki zmienia obrót auta, dozwolony kąt boku i różnicę między skrętem w lewo i w prawo
+  massTurn: 1.8, massSlide: 1.4, massSide: 1.6,
   slide: 0.1, slideGas: 0.24, slideHand: 0.42,   // dozwolony kąt boku: bazowy, pod gazem, na ręcznym [rad]
 };
 export const surfPeak = (T, surf) => (surf === 1 ? TUNE.peakIce : TUNE.peak);
@@ -22,7 +24,7 @@ export const surfPeak = (T, surf) => (surf === 1 ? TUNE.peakIce : TUNE.peak);
 export function yawLimit(T, surf, v, grip = 1) { const a = GRIP(T, surf) * grip * G * 0.94; return Math.min(Math.max(v, 0.5) / TUNE.minR, a / Math.max(v, 3)); }
 
 export function makeCar(spec, track) {
-  const a = spec.wb * (1 - spec.cg), b = spec.wb * spec.cg;   // odległość osi od środka masy
+  const a = spec.wb * (1 - spec.cg), b = spec.wb * spec.cg, L = spec.tw / 2 - spec.cgx, R = -spec.tw / 2 - spec.cgx;   // odległość osi i kół od środka masy
   const C = {
     spec, track,
     p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0], w: [0, 0, 0],
@@ -30,8 +32,8 @@ export function makeCar(spec, track) {
     speed: 0, fwd: 0, slip: 0, spin: 0, air: 0, airTime: 0, landing: 0, hit: 0, hitX: 0, wet: 0, bal: 0,
     s: 0, d: 0, hint: -1, surf: 0,
     wheels: [
-      { x: spec.tw / 2, z: a, front: true }, { x: -spec.tw / 2, z: a, front: true },
-      { x: spec.tw / 2, z: -b, front: false }, { x: -spec.tw / 2, z: -b, front: false },
+      { x: L, z: a, front: true }, { x: R, z: a, front: true },
+      { x: L, z: -b, front: false }, { x: R, z: -b, front: false },
     ].map((o) => ({ ...o, comp: 0, prev: 0, on: false, rot: 0, omega: 0, slip: 0, surf: 0, gx: 0, gy: 0, gz: 0, load: 0, lat: 0, cap: spec.m * G / 4, use: 0 })),
     R: new Float64Array(9),
   };
@@ -257,11 +259,12 @@ export function stepCar(C, inp, dt, world) {
   const wyaw = w[0] * ux + w[1] * uy + w[2] * uz;
   if (on >= 2) {
     // regulator obrotu: kierownica zadaje prędkość kątową, a nie tylko kąt kół
-    const I = sp.inertia[1], yawR = -wyaw, dir = vF < -0.5 ? -1 : 1;
-    const allow = TUNE.slide + TUNE.slideGas * gas * (1 - brake) * Math.abs(inp.steer) + TUNE.slideHand * inp.hand + TUNE.driveSlide * Math.max(0, C.bal) * Math.abs(inp.steer);
+    const I = sp.inertia[1], yawR = -wyaw, dir = vF < -0.5 ? -1 : 1, tail = sp.cg0 - sp.cg;   // tail: o ile więcej masy niż fabrycznie wisi na tylnej osi
+    const allow = TUNE.slide + TUNE.slideGas * gas * (1 - brake) * Math.abs(inp.steer) + TUNE.slideHand * inp.hand + TUNE.driveSlide * Math.max(0, C.bal) * Math.abs(inp.steer) + TUNE.massSlide * Math.max(-0.03, tail) * Math.abs(inp.steer);
     const over = Math.sign(C.beta) * Math.max(0, Math.abs(C.beta) - allow), settle = C.beta * (1 - Math.min(1, Math.abs(inp.steer) * 1.6)) * smooth(3, 9, sv);
     let want2 = inp.steer * dir * yawLimit(T, C.surf, sv, HOLD(C, C.surf, sv) * fx0.hold) * (inp.hand ? 1.45 : 1 + 0.12 * gas);
     if (dir > 0) want2 *= 1 + (C.bal > 0 ? TUNE.driveOver : TUNE.driveUnder) * C.bal * (1 - dr) - TUNE.bind * clamp((lock - 0.4) / 0.6, 0, 1) * smooth(18, 7, sv);
+    if (dir > 0) want2 *= 1 + TUNE.massTurn * tail - TUNE.massSide * (sp.cgx / sp.tw) * inp.steer; // cięższa strona po wewnętrznej łuku pomaga skręcić
     if (dir > 0) want2 += (over * 5.5 + settle * TUNE.align) * (1 - dr);
     if (dr > 0 && dir > 0) { // auto samo trzyma kąt boku, a kierownica tylko go zmienia
       const at = -C.driftDir * (TUNE.drift + TUNE.driftSteer * clamp(key * C.driftDir, -0.6, 1)), turn = C.driftDir * yawLimit(T, C.surf, sv, HOLD(C, C.surf, sv) * fx0.hold) * TUNE.driftTurn * clamp(inp.key === undefined ? 0.35 + 0.65 * inp.steer * C.driftDir : inp.steer * C.driftDir, -0.4, 1);
