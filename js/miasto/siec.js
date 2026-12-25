@@ -1,7 +1,7 @@
 // Sieć dróg zamiast jednej trasy: ulice, skrzyżowania, place, mosty nad ulicami i rzeka. Czysta logika, działa też w Node.
 // Wynik ma te same funkcje co trasa z track.js (heightAt, project, surfaceAt, pointAt), więc fizyka auta jest wspólna.
 import { clamp, hash2, lerp, smooth, vnoise } from '../noise.js';
-import { CUTS, GREEN, HOUSES, LAND, NAMES, PLACES, RIVER } from './dane.js';
+import { CUTS, GREEN, HOUSES, LAND, NAMES, PLACES, RIVER, TRAM } from './dane.js';
 import { CITY, PLAZAS, SPAWN, STREETS } from './plan.js';
 
 export const CELL = 2, SURF = { szuter: 0, woda: 2, trawa: 3, asfalt: 4, bruk: 5 };
@@ -132,7 +132,10 @@ export function* buildCity() {
   const at2 = (A, X, Z) => { const fx = clamp((X - minX) / CELL, 0, W - 1.01), fz = clamp((Z - minZ) / CELL, 0, H - 1.01), a = fx | 0, b = fz | 0, s = fx - a, t = fz - b, o = b * W + a; return (A[o] * (1 - s) + A[o + 1] * s) * (1 - t) + (A[o + W] * (1 - s) + A[o + W + 1] * s) * t; };
   const cell = (X, Z) => clamp(Math.round((Z - minZ) / CELL), 0, H - 1) * W + clamp(Math.round((X - minX) / CELL), 0, W - 1);
   T.edgeAt = (X, Z) => at2(Ed, X, Z); T.urbanAt = (X, Z) => at2(URB, X, Z) / 255; T.idxAt = (X, Z) => IDX[cell(X, Z)]; T.roughDist = (X, Z) => { const e = at2(Ed, X, Z); return e > 50 ? 999 : Math.max(0, e); };
-  T.baseAt = (X, Z) => land(-X, Z); T.lawn = (X, Z) => T.edgeAt(X, Z) > 0.4 && T.urbanAt(X, Z) < 0.35 && T.groundAt(X, Z) > 0.25;
+  T.baseAt = (X, Z) => land(-X, Z); 
+  // pas toru tramwajowego (około 2 m od osi): nic tam nie rośnie i nie stoi
+  { const S = new Set(), W = 8192; for (const L of TRAM) for (let i = 0; i < L.length - 2; i += 2) { const a = -L[i] / 10, b = L[i + 1] / 10, c = -L[i + 2] / 10 - a, d = L[i + 3] / 10 - b, n = Math.ceil(Math.hypot(c, d) / 1.2) || 1; for (let k = 0; k <= n; k++) { const x = Math.round(a + (c * k) / n), z = Math.round(b + (d * k) / n); for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) if (u * u + v * v < 6) S.add((x + u + 4096) * W + z + v + 4096); } } T.rail = (X, Z) => S.has((Math.round(X) + 4096) * W + Math.round(Z) + 4096); }
+  T.lawn = (X, Z) => T.edgeAt(X, Z) > 0.4 && !T.rail(X, Z) && T.urbanAt(X, Z) < 0.35 && T.groundAt(X, Z) > 0.25;
   // wysokość gruntu: gładka powierzchnia B-spline z siatki 1,5 m
   T.groundAt = (px, pz) => {
     const fx = (px - minX) / CELL, fz = (pz - minZ) / CELL, xi = clamp(Math.round(fx), 1, W - 2), zi = clamp(Math.round(fz), 1, H - 2), tx = clamp(fx - xi, -0.5, 0.5), tz = clamp(fz - zi, -0.5, 0.5), o = zi * W + xi;

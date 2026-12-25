@@ -39,12 +39,19 @@ function lot(G, b) {
   if (b.h > 90) { const s = Math.sqrt(b.area) * 0.22; G.quad([b.x - s, y1 + 5, b.z + s], [b.x + s, y1 + 5, b.z + s], [b.x + s, y1 + 5, b.z - s], [b.x - s, y1 + 5, b.z - s], [0, 1, 0], 0, 1, 0, 1, 1, 1, 5, 0, 0, rgb('#5a5f63')); for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) G.quad([b.x + u * s - v * s, y1, b.z + v * s + u * s], [b.x + u * s + v * s, y1, b.z + v * s - u * s], [b.x + u * s + v * s, y1 + 5, b.z + v * s - u * s], [b.x + u * s - v * s, y1 + 5, b.z + v * s + u * s], [u, 0, v], 0, 1, 0, 1, 1, 1, 5, 0, 0, rgb('#6a6f73')); }
 }
 
+// szyldy sklepów: 32 zwykłe polskie słowa, żadnych prawdziwych firm
+const SHOPS = 'PIEKARNIA,KWIATY,APTEKA,KSIĘGARNIA,BAR MLECZNY,DELIKATESY,OPTYK,KAWIARNIA,FRYZJER,ZEGARMISTRZ,SZEWC,PRASA,LODY,PIEROGI,CUKIERNIA,ANTYKWARIAT,KRAWIEC,MEBLE,ZABAWKI,ROWERY,KLUCZE,OBUWIE,PAMIĄTKI,GALERIA,FOTO,WARZYWA I OWOCE,KANTOR,HERBATY,RESTAURACJA,JUBILER,INSTRUMENTY,PRALNIA'.split(','); let wordTex = null;
+function words() {
+  if (wordTex) return wordTex; const cv = document.createElement('canvas'); cv.width = cv.height = 1024; const c = cv.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0, 0, 1024, 1024); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  SHOPS.forEach((w, i) => { c.font = `${i % 3 ? 700 : 600} 40px ${i % 4 === 1 ? 'Georgia,serif' : 'Arial,sans-serif'}`; c.fillText(w, (i % 2) * 512 + 256, Math.floor(i / 2) * 64 + 35, 470); }); wordTex = new THREE.CanvasTexture(cv); wordTex.anisotropy = 8; return wordTex;
+}
+
 export function facade(L) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), night = L.night ? 1 : 0;
-  m.onBeforeCompile = (s) => { s.uniforms.uN = { value: getNoise() };
+  m.onBeforeCompile = (s) => { s.uniforms.uN = { value: getNoise() }; s.uniforms.uW = { value: words() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aU; attribute vec3 aS; varying vec4 vU; varying vec3 vS; varying vec3 vFW; varying vec3 vFN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vU=aU; vS=aS; vFW=position; vFN=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D uN; varying vec4 vU; varying vec3 vS; varying vec3 vFW; varying vec3 vFN; float fR=.9,fAO=1.; vec3 fE=vec3(0.),fT=vec3(0.);
+      uniform sampler2D uN,uW; varying vec4 vU; varying vec3 vS; varying vec3 vFW; varying vec3 vFN; float fR=.9,fAO=1.; vec3 fE=vec3(0.),fT=vec3(0.);
       float hh(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       float box(vec2 p,vec2 b){ vec2 q=abs(p)-b; return max(q.x,q.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -68,7 +75,7 @@ export function facade(L) {
           float cover=wn.x*wn.y/(bay*fl)*ok; vec3 av=mix(wall,st>2.5&&st<3.5?diffuseColor.rgb*.2:vec3(.055,.058,.06),cover); col=mix(col,av,lod);
           float gg=mix(gl*(1.-fr),cover,lod); fR=mix(.92,st>2.5&&st<3.5?.07:.10,gg*mix(1.,st>2.5&&st<3.5?.95:.55,lod)); if(gl>.5&&lod<.5) fT=T*(h-.5)*.035+vec3(0.,(h2-.5)*.03,0.);
           // szyld nad witryną
-          if(shop>.5){ float sg=1.-smoothstep(0.,aa,box(f-vec2(0.,wn.y*.5+.42),vec2(bay*.5,.30))); float hs=hh(vec2(floor(id.x/2.),seed)); vec3 sc=hs<.2?vec3(.42,.05,.04):hs<.4?vec3(.04,.12,.22):hs<.6?vec3(.05,.17,.10):hs<.8?vec3(.62,.42,.05):vec3(.10,.10,.11); vec2 lt=vec2(uv.x*4.6,(f.y-wn.y*.5-.42)/.26+.5),lf=vec2(fract(lt.x),lt.y); float lh=hh(vec2(floor(lt.x),floor(hs*91.))); float tx=step(.12,lh)*max(step(abs(lf.x-.24),.09),max(step(abs(lf.x-.62),.09)*step(lh,.7),step(abs(lf.y-(lh<.4?.92:lh<.75?.5:.08)),.09)*step(.15,lf.x)*step(lf.x,.71)))*step(abs(lf.y-.5),.5)*step(.2,hh(vec2(floor(id.x/2.),3.)))*step(abs(fract(id.x*.5+uv.x/bay*.0)-.0),.6); col=mix(col,mix(sc,vec3(.8,.78,.7),tx*(1.-lod)),sg*step(.25,hh(vec2(seed,floor(id.x/2.)+9.)))); }
+          if(shop>.5){ float sg=1.-smoothstep(0.,aa,box(f-vec2(0.,wn.y*.5+.42),vec2(bay*.5,.30))); float hs=hh(vec2(floor(id.x/2.),seed)); vec3 sc=hs<.2?vec3(.42,.05,.04):hs<.4?vec3(.04,.12,.22):hs<.6?vec3(.05,.17,.10):hs<.8?vec3(.62,.42,.05):vec3(.10,.10,.11); float par=floor(id.x/2.),kn=floor(hh(vec2(par+3.,seed*1.7))*32.),hy=(f.y-wn.y*.5-.42)/.6+.5; vec2 cell=vec2(mod(kn,2.),floor(kn/2.)),at=vec2((clamp(uv.x/(bay*2.)-par,0.,1.)+cell.x)*.5,1.-(cell.y+1.-clamp(hy,.02,.98))/16.),sc2=vec2(.25/bay,1./(.6*16.)); float tx=par*2.+1.5<nb?textureGrad(uW,at,dFdx(uv)*sc2,dFdy(uv)*sc2).r*step(abs(hy-.5),.48):0.; col=mix(col,mix(sc,vec3(.8,.78,.7),tx),sg*step(.25,hh(vec2(seed,floor(id.x/2.)+9.)))); }
           ${night ? 'float on=step(.62,h2)*gl*(1.-fr)*(1.-lod)+cover*lod*.35; fE=mix(vec3(1.,.62,.28),vec3(.75,.85,1.),step(.8,h))*on*(st>2.5&&st<3.5?.35:.7)+shop*gl*vec3(1.,.8,.5)*.8;' : ''}
           diffuseColor.rgb=col; } }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=fR;').replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(viewMatrix*vec4(fT,0.)).xyz);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=fE;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=fAO; reflectedLight.indirectSpecular*=mix(.35,1.,fAO);');

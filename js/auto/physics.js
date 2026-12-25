@@ -350,12 +350,12 @@ function collide(C, world) {
     const sh = smooth(0.22, 0.7, Math.abs(RD.local) / (C.spec.W / 2)) * 0.82;
     if (sh > 0 && C.fwd > 3) { const sg = -Math.sign(RD.local), ll = Math.hypot(C.R[0], C.R[6]) || 1; nx = lerp(nx, (C.R[0] / ll) * sg, sh); nz = lerp(nz, (C.R[6] / ll) * sg, sh); const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl; }
     C.p[0] += nx * -d; C.p[2] += nz * -d;
-    const cvx = v[0] + w[1] * RD.rz, cvz = v[2] - w[1] * RD.rx;
+    const cvx = v[0] + w[1] * RD.rz - (o.vx || 0), cvz = v[2] - w[1] * RD.rx - (o.vz || 0);
     const vn = cvx * nx + cvz * nz;
     if (vn >= 0) return;
     const rn = RD.rz * nx - RD.rx * nz;
     const j = (-(1 + 0.12) * vn) / (1 / m + (rn * rn) / Iy) * o.hard;
-    v[0] += (j * nx) / m; v[2] += (j * nz) / m; w[1] += (rn * j * 0.55) / Iy;
+    v[0] += (j * nx) / m; v[2] += (j * nz) / m; w[1] += (rn * j * 0.55) / Iy; o.hitBy?.(j, nx, nz);
     // tarcie wzdłuż przeszkody
     const txx = -nz, tzz = nx, vt = cvx * txx + cvz * tzz, rt = RD.rz * txx - RD.rx * tzz;
     const jt = clamp(-vt / (1 / m + (rt * rt) / Iy), -0.1 * j, 0.1 * j);

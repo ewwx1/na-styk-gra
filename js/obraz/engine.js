@@ -142,6 +142,7 @@ export class Engine {
       this.acc -= STEP; this.save(); C.manual = this.stick && this.mode === 'race' && !this.demo;
       let inp = NOIN; if (this.mode === 'race') { inp = this.input(C, STEP); const was = this.race.over; inp.over = overboost(this.race, C, inp.over && inp.gas > 0.1, STEP) ? 1 : 0; if (inp.over && !was) this.on('boost', {}); } else if (this.mode === 'finish') inp = { gas: 0, brake: 0.55, steer: clamp(-C.d * 0.1, -0.4, 0.4), hand: C.speed < 2 ? 1 : 0 }; else if (this.mode === 'count') { inp = { gas: this.input(C, STEP).gas, brake: 0, steer: 0, hand: 1 }; }
       if (this.mode === 'count') { const n = C.rpm; stepCar(C, { ...inp, gas: 0 }, STEP, null); C.rpm = n + (C.spec.idle + inp.gas * 3600 - n) * 0.06; C.v[0] *= 0.9; C.v[2] *= 0.9; } else stepCar(C, inp, STEP, this.world);
+      if (this.roam) { const R = this.props.traffic; R.time = this.uniforms.uT.value; R.drive(STEP, C, !!this.roam.run || this.mode !== 'race'); }
       this.inp = inp; if (this.duel || (this.roam && this.rivals.all.length)) this.rivals.step(this.mode === 'race' || this.mode === 'finish', this.race.t, C, performance.now()); if (this.duel && this.mode === 'finish') this.race.t += STEP;
       if (C.hitNew) { this.shake = Math.max(this.shake, C.hitNew); this.on('hit', { f: C.hitNew, kind: C.hitKind }); this.burst(C); C.hitNew = 0; }
       if (C.refuse) { C.refuse = 0; this.on('refuse', {}); }

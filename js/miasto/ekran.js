@@ -4,13 +4,13 @@ import { normMap } from './mapa.js';
 import { prize } from '../garaz/shop.js';
 
 const $ = (i) => document.getElementById(i), NAME = ['złoto', 'srebro', 'brąz'], ZONE_PAY = [4000, 2200, 1000], nb = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
-export const readCity = (c) => { const o = c && typeof c === 'object' ? c : {}, nums = (q) => Object.fromEntries(Object.entries(q && typeof q === 'object' ? q : {}).filter(([, v]) => Number.isFinite(v) && v > 0)); return { zones: nums(o.zones), runs: nums(o.runs), drift: Number.isFinite(o.drift) ? o.drift : 0 }; };
+export const readCity = (c) => { const o = c && typeof c === 'object' ? c : {}, nums = (q) => Object.fromEntries(Object.entries(q && typeof q === 'object' ? q : {}).filter(([, v]) => Number.isFinite(v) && v > 0)); return { zones: nums(o.zones), runs: nums(o.runs), drift: Number.isFinite(o.drift) ? o.drift : 0, calm: !!o.calm }; };
 
 export class City {
   // o: { g, db, S, snd, keep, panel, toast, fmt, cash, garage, toMenu, pause, describe, ui, notes(list) }
   constructor(o) { Object.assign(this, o); this.db.city = readCity(this.db.city); this.dirty = 0; this.t = 0; $('spot').onclick = () => this.act(); $('cmap').onclick = () => this.map(); addEventListener('pagehide', () => this.save()); }
   get on() { return !!this.g.roam; } get R() { return this.g.roam; }
-  built() { document.body.classList.toggle('city', this.on); if (!this.on) return; this.img = normMap(this.g.T); this.show(null); this.drawn = ''; }
+  built() { document.body.classList.toggle('city', this.on); if (!this.on) return; this.img = normMap(this.g.T); this.show(null); this.drawn = ''; this.traffic(); }
   enter() { $('drift').hidden = true; $('spot').hidden = true; this.notes([]); this.beams(); $('time').textContent = 'Garaż'; $('gate').textContent = 'Warszawa'; this.R.place = ''; }
   // świecące miejsca: starty odcinków, strefy driftu i garaż; w trakcie odcinka tylko następny punkt
   beams() {
@@ -18,6 +18,7 @@ export class City {
     for (const r of R.runs) P.beam(r.id, r.x, r.y, r.z, 6, 42, '#ffb400'); for (const z of R.zones) P.beam(z.id, z.x, z.y, z.z, z.r, 2.2, '#ff4d1a'); const d = R.door; P.beam('garage', d.x, d.y, d.z, 3.4, 26, '#39d98a').visible = this.gate = R.left;
   }
   aim() { const t = this.R.target(); if (t) this.g.props.beam('next', t.x, t.y, t.z, t.w * 0.9, 34, t.end ? '#39d98a' : '#ffb400'); }
+  traffic() { this.g.props.traffic.on = !this.db.city.calm; }
   best(id) { return this.db.city.runs[id]; }
   pay(v) { if (this.S.free || this.g.demo || v <= 0) return 0; this.db.money += v; return v; }
   save() { if (!this.dirty) return; this.dirty = 0; this.keep(); }
@@ -91,9 +92,9 @@ export class City {
   }
   map() {
     if (this.ui() !== 'race' || !this.on) return; const g = this.g; if (g.mode === 'race' || g.mode === 'count') { g.was = g.mode; g.mode = 'pause'; } if (g.mode !== 'pause') return;
-    this.panel(`<h2>Warszawa</h2><canvas id="cbig" width="1000" height="940" aria-label="Mapa miasta"></canvas><p>Wybierz miejsce, a auto stanie tam od razu. <small>Mapa: © współtwórcy OpenStreetMap, ODbL.</small></p>${this.list(true)}<div class="btns" style="margin-top:16px"><button data-a="resume">Wróć do jazdy</button><button data-city="garage">Garaż</button></div>`); $('card').classList.add('wide');
+    this.panel(`<h2>Warszawa</h2><canvas id="cbig" width="1000" height="940" aria-label="Mapa miasta"></canvas><p>Wybierz miejsce, a auto stanie tam od razu. <small>Mapa: © współtwórcy OpenStreetMap, ODbL.</small></p>${this.list(true)}<div class="btns" style="margin-top:16px"><button data-a="resume">Wróć do jazdy</button><button data-city="traffic">Ruch uliczny: ${this.db.city.calm ? 'wyłączony' : 'włączony'}</button><button data-city="garage">Garaż</button></div>`); $('card').classList.add('wide');
     const cv = $('cbig'), x = cv.getContext('2d'), m = this.img, k = Math.min(cv.width / m.cv.width, cv.height / m.cv.height); x.fillStyle = '#1b1e22'; x.fillRect(0, 0, cv.width, cv.height); x.translate((cv.width - m.cv.width * k) / 2, (cv.height - m.cv.height * k) / 2); x.scale(k, k); x.drawImage(m.cv, 0, 0); this.pins(x, 1.5 / k, 0); const C = g.car, [a, b] = m.at(C.p[0], C.p[2]); this.arrow(x, a, b, Math.atan2(C.R[2], C.R[8]), 1.7 / k, '#fff');
   }
-  click(e) { const id = e.target.closest?.('[data-city]')?.dataset.city; if (!id) return; if (id === 'garage') { $('panel').hidden = true; this.home(); } else if (id === 'map') this.map(); else if (id === 'drop') { $('panel').hidden = true; this.g.mode = 'race'; this.drop(); } else this.travel(id); }
+  click(e) { const id = e.target.closest?.('[data-city]')?.dataset.city; if (!id) return; if (id === 'garage') { $('panel').hidden = true; this.home(); } else if (id === 'map') this.map(); else if (id === 'traffic') { this.db.city.calm = !this.db.city.calm; this.traffic(); this.keep(); this.map(); } else if (id === 'drop') { $('panel').hidden = true; this.g.mode = 'race'; this.drop(); } else this.travel(id); }
 }
 export { MEDALS };
