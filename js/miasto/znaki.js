@@ -33,8 +33,11 @@ export function lights(L, many, uniforms) {
 // Wieże i kopuły, po których poznaje się miasto; obrysy naw są w danych, tu dochodzi tylko sylwetka.
 // [wschód, północ, wysokość, szerokość, rodzaj, mur, hełm]
 const TOPS = [[-234.5, -1386, 80, 8, 'iglica', '#d8cfbd', '#5f6d66'], [-215.5, -1386, 80, 8, 'iglica', '#d8cfbd', '#5f6d66'], [-261, 758, 52, 8.5, 'hełm', '#cfc3ad', '#5d7a6c'], [-261, 776, 52, 8.5, 'hełm', '#cfc3ad', '#5d7a6c'], [636, 2207, 74, 8, 'iglica', '#9a5b43', '#55605c'], [636, 2225, 74, 8, 'iglica', '#9a5b43', '#55605c'], [-1213, 396, 60, 10, 'hełm', '#d9d0bd', '#6b7672'], [-1181, 396, 60, 10, 'hełm', '#d9d0bd', '#6b7672'], [-920, -562, 46, 8, 'iglica', '#cdbfa6', '#5f6d66'], [-452, 1778, 60, 9.5, 'hełm', '#c27c5c', '#57796a'], [-660, 756, 58, 17, 'kopuła', '#d6cbb4', '#5f7f72'], [84, -299, 34, 11, 'kopuła', '#d9d2c2', '#6f8078'], [-444, 1586, 34, 7, 'hełm', '#d9c08a', '#6d6660']];
-export function tops(T, cell) {
+export function tops(T, cell, B = []) {
+  // gdzie mapa ma własne bryły wież, dorobione nie są potrzebne
+  const own = B.filter((b) => b.hid), inside = (x, z) => own.some((b) => { let on = false; const P = b.poly; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > z !== P[j][1] > z && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) on = !on; return on; });
   for (const [e, n, h, w, k, a, b] of TOPS) {
+    if (inside(-e, n)) continue;
     const x = -e, z = n, y = T.groundAt(x, z), g = cell(x, z).g, tube = (r0, y0, r1, y1, s, c, d = c) => g.tube([x, y + y0, z], [x, y + y1, z], r0, r1, s, c, d);
     if (k === 'kopuła') { const b0 = h * 0.42; tube(w, -2, w, b0, 28, a); tube(w + 0.6, b0, w + 0.6, b0 + 1, 28, a); const R = w * 0.94, H = h * 0.36; for (let i = 0; i < 7; i++) { const u = (i / 7) * 1.5708, v = ((i + 1) / 7) * 1.5708; tube(R * Math.cos(u), b0 + 1 + H * Math.sin(u), Math.max(0.9, R * Math.cos(v)), b0 + 1 + H * Math.sin(v), 28, b); } tube(1.7, b0 + H, 1.5, b0 + H + 4.5, 10, a); tube(1.9, b0 + H + 4.5, 0.05, h, 10, b); continue; }
     const top = h * (k === 'iglica' ? 0.56 : 0.68), box = (y0, y1, s, c) => g.box(x, y + (y0 + y1) / 2, z, s, y1 - y0, s, c); box(-3, top, w, a); for (const f of [0.42, 0.72, 1]) box(top * f - 0.4, top * f + 0.4, w + 0.8, '#e2dac9');

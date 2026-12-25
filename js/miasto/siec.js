@@ -135,6 +135,7 @@ export function* buildCity() {
   T.baseAt = (X, Z) => land(-X, Z); 
   // pas toru tramwajowego (około 2 m od osi): nic tam nie rośnie i nie stoi
   { const S = new Set(), W = 8192; for (const L of TRAM) for (let i = 0; i < L.length - 2; i += 2) { const a = -L[i] / 10, b = L[i + 1] / 10, c = -L[i + 2] / 10 - a, d = L[i + 3] / 10 - b, n = Math.ceil(Math.hypot(c, d) / 1.2) || 1; for (let k = 0; k <= n; k++) { const x = Math.round(a + (c * k) / n), z = Math.round(b + (d * k) / n); for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) if (u * u + v * v < 6) S.add((x + u + 4096) * W + z + v + 4096); } } T.rail = (X, Z) => S.has((Math.round(X) + 4096) * W + Math.round(Z) + 4096); }
+  T.mow = (X, Z) => { const r = riverAt(-X, Z); return 0.24 + 0.76 * smooth(-12, 0, r) * (1 - smooth(230, 290, r)); };      // w mieście trawa przycięta, na prawym brzegu dzika
   T.lawn = (X, Z) => T.edgeAt(X, Z) > 0.4 && !T.rail(X, Z) && T.urbanAt(X, Z) < 0.35 && T.groundAt(X, Z) > 0.25;
   // wysokość gruntu: gładka powierzchnia B-spline z siatki 1,5 m
   T.groundAt = (px, pz) => {
