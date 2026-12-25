@@ -1,6 +1,7 @@
 // Interfejs swobodnej jazdy: minimapa, licznik driftu, zaproszenie na odcinek, mapa miasta i zapis wyników w tym samym zapisie gry.
 import { DRIFT, MEDALS, medalOf, runMedals } from './jazda.js';
 import { normMap } from './mapa.js';
+import { Board } from './plansza.js';
 import { prize } from '../garaz/shop.js';
 
 const $ = (i) => document.getElementById(i), NAME = ['złoto', 'srebro', 'brąz'], ZONE_PAY = [4000, 2200, 1000], nb = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
@@ -92,9 +93,14 @@ export class City {
   }
   map() {
     if (this.ui() !== 'race' || !this.on) return; const g = this.g; if (g.mode === 'race' || g.mode === 'count') { g.was = g.mode; g.mode = 'pause'; } if (g.mode !== 'pause') return;
-    this.panel(`<h2>Warszawa</h2><canvas id="cbig" width="1000" height="940" aria-label="Mapa miasta"></canvas><p>Wybierz miejsce, a auto stanie tam od razu. <small>Mapa: © współtwórcy OpenStreetMap, ODbL.</small></p>${this.list(true)}<div class="btns" style="margin-top:16px"><button data-a="resume">Wróć do jazdy</button><button data-city="traffic">Ruch uliczny: ${this.db.city.calm ? 'wyłączony' : 'włączony'}</button><button data-city="garage">Garaż</button></div>`); $('card').classList.add('wide');
-    const cv = $('cbig'), x = cv.getContext('2d'), m = this.img, k = Math.min(cv.width / m.cv.width, cv.height / m.cv.height); x.fillStyle = '#1b1e22'; x.fillRect(0, 0, cv.width, cv.height); x.translate((cv.width - m.cv.width * k) / 2, (cv.height - m.cv.height * k) / 2); x.scale(k, k); x.drawImage(m.cv, 0, 0); this.pins(x, 1.5 / k, 0); const C = g.car, [a, b] = m.at(C.p[0], C.p[2]); this.arrow(x, a, b, Math.atan2(C.R[2], C.R[8]), 1.7 / k, '#fff');
+    this.panel(`<h2>Warszawa</h2><div id="cbox"><canvas id="cbig" tabindex="0" aria-label="Mapa miasta z nazwami ulic"></canvas><div id="czoom"><button data-city="zin" aria-label="Przybliż">+</button><button data-city="zout" aria-label="Oddal">−</button><button data-city="zme">Ja</button><button data-city="zall">Całe miasto</button></div></div><p id="cnote" role="status"></p>
+      <ul id="ckey"><li><i class="cpin">1</i>Odcinek na czas</li><li><i class="cpin z">D</i>Strefa driftu</li><li><i class="cpin g">G</i>Garaż</li><li><i class="cs"></i>Ważne miejsce</li><li><i class="cd"></i>Szuter</li></ul>
+      <div class="btns"><button data-a="resume">Wróć do jazdy</button><button data-city="traffic">Ruch uliczny: ${this.db.city.calm ? 'wyłączony' : 'włączony'}</button><button data-city="garage">Garaż</button></div>${this.list(true)}<p><small>Mapa: © współtwórcy OpenStreetMap, ODbL.</small></p>`); $('card').classList.add('wide', 'board'); this.board = new Board(this, $('cbig'), (m) => this.note(m)); this.note(null); $('card').querySelector('[data-a=resume]').focus({ preventScroll: true });
   }
-  click(e) { const id = e.target.closest?.('[data-city]')?.dataset.city; if (!id) return; if (id === 'garage') { $('panel').hidden = true; this.home(); } else if (id === 'map') this.map(); else if (id === 'traffic') { this.db.city.calm = !this.db.city.calm; this.traffic(); this.keep(); this.map(); } else if (id === 'drop') { $('panel').hidden = true; this.g.mode = 'race'; this.drop(); } else this.travel(id); }
+  // kliknięte miejsce: wynik i przycisk przeniesienia
+  note(m) {
+    const el = $('cnote'); if (!m) { el.textContent = 'Przeciągnij mapę, kółkiem przybliżaj. Kliknij oznaczone miejsce, żeby się tam przenieść.'; return; } const D = this.db.city, r = this.R.runs.find((q) => q.id === m.id), z = this.R.zones.find((q) => q.id === m.id), b = document.createElement('button'), t = document.createElement('span'); b.dataset.city = m.id; b.textContent = r ? 'Jedź ten odcinek' : z ? 'Przenieś mnie tam' : 'Wejdź do garażu'; t.textContent = r ? `${r.n}. ${r.note}. ${D.runs[r.id] ? 'Rekord ' + this.fmt(D.runs[r.id]) : 'Złoto ' + this.fmt(runMedals(r)[0], 0)}` : z ? `${z.n}, strefa driftu. ${D.zones[z.id] ? 'Rekord ' + nb(D.zones[z.id]) : 'Złoto od ' + nb(z.m[0])} pkt` : 'Garaż: naprawy, części i zmiana auta'; el.replaceChildren(t, b);
+  }
+  click(e) { const id = e.target.closest?.('[data-city]')?.dataset.city; if (!id) return; if (id === 'garage') { $('panel').hidden = true; this.home(); } else if (id === 'map') this.map(); else if (id === 'zin') this.board.zoom(1.5); else if (id === 'zout') this.board.zoom(1 / 1.5); else if (id === 'zme') { this.board.z = Math.max(this.board.z, 0.9); this.board.focus(); } else if (id === 'zall') this.board.whole(); else if (id === 'traffic') { this.db.city.calm = !this.db.city.calm; this.traffic(); this.keep(); this.map(); } else if (id === 'drop') { $('panel').hidden = true; this.g.mode = 'race'; this.drop(); } else this.travel(id); }
 }
 export { MEDALS };

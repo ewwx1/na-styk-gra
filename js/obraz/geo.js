@@ -82,3 +82,11 @@ export function hullOf(geos) {
   const nn = []; for (let i = 0; i < p.length; i += 3) { const v = nrm.get(key(p[i], p[i + 1], p[i + 2])), l = Math.hypot(...v) || 1; nn.push(v[0] / l, v[1] / l, v[2] / l); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); return g;
 }
+
+// wygładza normalne siatki bez indeksu tam, gdzie ściany schodzą się pod kątem mniejszym niż deg; krawędzie ostrzejsze zostają
+export function smooth(g, deg) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, O = N.slice(), at = new Map(), lim = Math.cos((deg * Math.PI) / 180), n = P.length / 3;
+  for (let i = 0; i < n; i++) { const k = `${Math.round(P[i * 3] * 500)},${Math.round(P[i * 3 + 1] * 500)},${Math.round(P[i * 3 + 2] * 500)}`; at.has(k) ? at.get(k).push(i) : at.set(k, [i]); }
+  for (const l of at.values()) for (const i of l) { let x = 0, y = 0, z = 0; for (const j of l) { const d = O[i * 3] * O[j * 3] + O[i * 3 + 1] * O[j * 3 + 1] + O[i * 3 + 2] * O[j * 3 + 2]; if (Math.abs(d) < lim) continue; const s = Math.sign(d); x += s * O[j * 3]; y += s * O[j * 3 + 1]; z += s * O[j * 3 + 2]; } const m = Math.hypot(x, y, z) || 1; N[i * 3] = x / m; N[i * 3 + 1] = y / m; N[i * 3 + 2] = z / m; }
+  return g;
+}
