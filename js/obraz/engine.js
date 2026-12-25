@@ -121,7 +121,7 @@ export class Engine {
   // Filtr ukośny podłoża. Ustawiany wprost, bo zmiana przez three.js wysyłałaby całą teksturę od nowa.
   sharp(t, n) { if (t.anisotropy === n) return; t.anisotropy = n; const gl = this.r.getContext(), x = gl.getExtension('EXT_texture_filter_anisotropic'), id = this.r.properties.get(t).__webglTexture; if (!x || !id) return; this.r.state.bindTexture(gl.TEXTURE_2D_ARRAY, id); gl.texParameterf(gl.TEXTURE_2D_ARRAY, x.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(n, this.r.capabilities.getMaxAnisotropy())); }
   resize() {
-    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, d0 = Math.min(devicePixelRatio || 1, this.q.dpr || 1.75), k = this.q.taa && this.dyn < 0.72 ? 0.8 : 1, d = d0 * k; this.W = w; this.H = h; this.later = false; // przy małej gęstości także ekran końcowy ma 80% rozmiaru: obróbka jest tańsza o jedną trzecią, a złożone klatki i tak mają więcej szczegółów niż jedna
+    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, d0 = Math.min(devicePixelRatio || 1, this.q.dpr || 1.75), k = !this.q.taa || this.dyn >= 0.72 ? 1 : this.dyn >= 0.56 ? 0.8 : 0.7, d = d0 * k; this.W = w; this.H = h; this.later = false; // przy małej gęstości także ekran końcowy ma 80%, a przy najmniejszej 70% rozmiaru: obróbka kosztuje tyle, ile ma pikseli, a złożone klatki i tak mają więcej szczegółów niż jedna
     this.r.setPixelRatio(d); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const s0 = Math.max(d0 * this.q.scale, this.step0 || this.q.taa ? 0 : 1.3), s = s0 * (this.dyn || 1); this.full = s0; this.dens = s; // najwyższy poziom na zwykłym ekranie liczy obraz z zapasem 30% w każdą stronę
     this.uniforms.uH.value = h * s; if (this.post) { this.post.size(w * s, h * s, this.q.taa ? 0 : this.q.samples, this.q.taa ? [w * d, h * d] : null); this.post.mat.uniforms.uUp.value = s < d && !this.q.taa ? 1 : 0; }
   }
@@ -270,14 +270,14 @@ export class Engine {
     if (X && !G.q && !(++G.n & 7)) gl.beginQuery(X.TIME_ELAPSED_EXT, q = G.q = gl.createQuery());
     this.post.render(scene, cam, dt, root); if (q) gl.endQuery(X.TIME_ELAPSED_EXT);
   }
-  // Dobiera gęstość obrazu do czasu karty. Celuje w 12,5 ms, bo klatka przy 60 kl./s trwa 16,7 ms i musi zostać miejsce na resztę strony.
+  // Dobiera gęstość obrazu do czasu karty. Celuje w 12,2 ms, bo klatka przy 60 kl./s trwa 16,7 ms i musi zostać miejsce na resztę strony.
   // W dół reaguje od razu, w górę dopiero po kilku spokojnych pomiarach i nigdy do gęstości, która już raz była za ciężka.
   tune(gpu, ms) {
     const low = this.low(), to = (goal) => this.dyn * Math.sqrt(Math.max(0.3, (goal / gpu - 0.35) / 0.65)); if ((this.age = (this.age || 0) + 1) > 45) { this.age = 0; this.bad = null; }
-    if (gpu > 14.8 || (ms > 17.8 && gpu > 12)) { if (this.dyn <= low + 0.01) return ms <= 17.8; this.good = 0; this.bad = this.dyn; this.age = 0; this.density(Math.max(low, Math.min(this.dyn * 0.94, to(12.5)))); return true; }
+    if (gpu > 13.8 || (ms > 17.2 && gpu > 11.5)) { if (this.dyn <= low + 0.01) return ms <= 17.8; this.good = 0; this.bad = this.dyn; this.age = 0; this.density(Math.max(low, Math.min(this.dyn * 0.94, to(12.2)))); return true; }
     if (ms > 21) { this.stuck = true; return false; } // karta ma zapas, więc ogranicza procesor: mniejsza gęstość nic by nie dała
-    if (gpu >= 10.8 || ms > 17.8) { this.good = 0; return true; } if (this.dyn >= 1) return false;
-    if (++this.good < 4) return true; this.good = 0; const n = Math.min(1, this.dyn * 1.15, to(12), (this.bad ?? 9) * 0.96); if (n > this.dyn * 1.03) this.density(n); return true;
+    if (gpu >= 10.3 || ms > 17.2) { this.good = 0; return true; } if (this.dyn >= 1) return false;
+    if (++this.good < 4) return true; this.good = 0; const n = Math.min(1, this.dyn * 1.15, to(11.5), (this.bad ?? 9) * 0.96); if (n > this.dyn * 1.03) this.density(n); return true;
   }
   // samoczynne dopasowanie rozdzielczości do wydajności
   pace(dt) {
