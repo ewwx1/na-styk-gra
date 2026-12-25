@@ -1,0 +1,79 @@
+// Dźwięk w całości syntezowany. Szyny: silnik, nawierzchnia, uderzenia, interfejs -> suma -> limiter.
+import { clamp } from '../noise.js';
+import { impactShot } from './dsp.js';
+import { CarAudio, SR, buildBank, buildSurfaces, hasBank, bankKey, toBuffer } from './car-audio.js';
+
+const BUS = { eng: 0.5, road: 0.75, hit: 0.62, ui: 0.6 };
+const DUCK = 0.53;                                   // -5,5 dB, gdy mówi pilot
+const SHOTS = { post: 3, tree: 3, rock: 2, land: 3, pebble: 6 };   // ile wariantów
+let shots = null, shotJob = null;
+const buildShots = () => (shotJob ||= (async () => { const o = {}; for (const k in SHOTS) { o[k] = Array.from({ length: SHOTS[k] }, (_, i) => impactShot({ sr: SR, kind: k, seed: i + 1 })); await 0; } return (shots = o); })());
+
+export class Sound {
+  constructor() { this.on = true; this.voice = true; this.ok = false; this.quiet = this.hidden = false; this.last = {}; }
+
+  // Liczy banki silników, nawierzchnie i uderzenia. Wołane podczas ładowania, bez AudioContext.
+  async prepare(specs) { await buildSurfaces(); await buildShots(); for (const s of specs) if (s.idle && s.redline) await buildBank(s); this.attach(); }
+
+  unlock() {
+    if (this.ok) { this.c.resume?.(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    try { this.c = new A(); } catch { return; } const c = this.c, G = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
+    // limiter to bezpiecznik; za nim miękkie obcięcie, bo krótki trzask wyprzedza jego atak
+    const lim = this.lim = c.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 3; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.12;
+    const clip = this.out = c.createWaveShaper(), half = c.createGain(), N = 4097, cv = new Float32Array(N); for (let i = 0; i < N; i++) { const x = (i / (N - 1) * 2 - 1) * 2, a = Math.abs(x); cv[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); } clip.curve = cv; half.gain.value = 0.5;
+    this.m = G(this.level(), lim); lim.connect(half).connect(clip).connect(c.destination);
+    this.duckG = G(1, this.m); this.eng = G(BUS.eng, this.duckG); this.road = G(BUS.road, this.duckG); this.hit = G(BUS.hit, this.m); this.ui = G(BUS.ui, this.m);
+    const n = this.nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.6 + w * 0.4; d[i] = b * 1.4; }
+    this.wind = this.noise('bandpass', 380, 0.5, this.road); this.wet = this.noise('lowpass', 900, 0.3, this.road); this.turbo = this.noise('bandpass', 5200, 9, this.eng); this.ok = true; this.attach();
+  }
+  noise(type, f, q, out) { const c = this.c, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl).connect(g).connect(out); s.start(0, Math.random() * 1.5); return { s, fl, g }; }
+
+  // łączy to, co już policzone, z grafem; można wołać wielokrotnie
+  attach() {
+    if (!this.ok || !shots) return; const c = this.c; this.car ||= new CarAudio(c, this.eng, this.road);
+    if (!this.sb) { this.sb = {}; for (const k in shots) this.sb[k] = shots[k].map((d) => toBuffer(c, d)); } if (this.spec && hasBank(this.spec)) this.car.engine(this.spec);
+  }
+  // Nigdy nie liczy banku w miejscu: brakujący powstaje w porcjach, a do tego czasu gra poprzedni silnik.
+  engine(spec) { if (!spec?.idle || !spec.redline) return; this.spec = spec; if (hasBank(spec)) this.attach(); else buildBank(spec).then(() => { if (this.spec && bankKey(this.spec) === bankKey(spec)) this.attach(); }); }
+
+  update(C, mode, mute) {
+    if (!this.ok) return; const c = this.c, t = c.currentTime, S = (p, v, k = 0.04) => p.setTargetAtTime(v, t, k), live = !mute && (mode === 'race' || mode === 'count' || mode === 'finish'), v = C.speed;
+    if (mute !== this.quiet) { this.quiet = mute; if (mute) this.hush(); this.gate(); }
+    const th = mode === 'race' ? C.throttle : mode === 'count' ? C.revs || 0 : 0.1; this.car?.update(C, th, live);
+    const bo = live && C.spec.boost ? C.boost || 0 : 0; const big = clamp(C.spec.lag || 0.6, 0.2, 1.3); S(this.turbo.g.gain, Math.min(0.5, bo * 0.42), 0.05); S(this.turbo.fl.frequency, (2100 + bo * 3400) * (1.3 - big * 0.45)); // mniejsza turbina gwiżdże wyżej
+    if (bo > 0.35) this.bov = bo; else if (this.bov && live && C.throttle < 0.5) { this.hiss(this.bov, big); this.bov = 0; }
+    S(this.wind.g.gain, live ? clamp((v - 14) / 60, 0, 1) * 0.12 + (C.air ? 0.05 : 0) : 0); S(this.wet.g.gain, live && C.wet ? clamp(v / 20, 0, 1) * 0.9 : 0, 0.03);
+    // kamyki o podwozie: tylko szuter, od 12 m/s, średnio najwyżej 2-3 na sekundę
+    const dt = clamp(t - (this.t0 ?? t), 0, 0.1), part = this.car?.part.gravel || 0; this.t0 = t; if (live && mode === 'race' && part && v > 12 && Math.random() < dt * part * Math.min(2.6, 0.5 + (v - 12) * 0.08 + C.slip)) this.shot('pebble', 0.1 + 0.3 * Math.random() ** 2, this.hit, 0.3);
+  }
+
+  // Siła 0-1 pochodzi z fizyki. Lądowanie zgłasza się osobno dla każdego koła, więc bliskie powtórki łączą się w jedno.
+  impact(kind, f) {
+    if (!this.ok || !this.sb) return; const t = this.c.currentTime, L = this.last[kind]; f = clamp(f, 0, 1); if (L && t - L.t < 0.15 && f < L.f * 1.3) return; this.last[kind] = { t, f };
+    this.shot(kind, { post: 0.45, tree: 1, rock: 0.95, land: 0.85 }[kind] * (0.25 + 0.75 * f), this.hit, f);
+  }
+  shot(kind, vol, out, bright) {
+    if (!this.sb) return; const c = this.c, B = this.sb[kind], s = c.createBufferSource(), l = c.createBiquadFilter(), g = c.createGain(); let i; do i = Math.floor(Math.random() * B.length); while (i === this.last['#' + kind]); this.last['#' + kind] = i;
+    s.buffer = B[i]; s.playbackRate.value = 0.95 + Math.random() * 0.1; l.type = 'lowpass'; l.frequency.value = 2500 + bright * 9000; g.gain.value = vol; s.connect(l).connect(g).connect(out); s.onended = () => g.disconnect(); s.start();
+  }
+  tone(f, d, vol = 0.2, type = 'square', f2 = f, at = 0) { if (!this.ok || !this.on) return; const c = this.c, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, t + d); o.connect(g).connect(this.ui); o.start(t); o.stop(t + d + 0.02); }
+  // stuknięcie w garażu
+  thump(f) { if (!this.ok) return; this.tone(110, 0.22, 0.6 * f, 'sine', 38); const c = this.c, s = c.createBufferSource(), g = c.createGain(), l = c.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = 600 + f * 2600; s.buffer = this.nb; g.gain.setValueAtTime(0.75 * f, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.26); s.connect(l).connect(g).connect(this.ui); s.start(0, Math.random(), 0.3); }
+  hiss(b, big = 0.6) { const c = this.c, s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(), t = c.currentTime; f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(4600 - big * 1500, t); f.frequency.exponentialRampToValueAtTime(1100 - big * 350, t + 0.32); s.buffer = this.nb; g.gain.setValueAtTime(Math.min(0.5, 0.22 + b * 0.2), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.34); s.connect(f).connect(g).connect(this.eng); s.start(t, Math.random(), 0.36); }
+  horn() { for (const [f, d] of [[392, 0], [494, 0.01], [587, 0.02]]) this.tone(f, 0.7, 0.1, 'sawtooth', f * 0.99, d); }
+
+  // wyciszenie, pauza i ukryta karta gaszą sumę, więc żadna warstwa nie zostaje
+  level() { return this.on && !this.quiet && !this.hidden ? 0.8 : 0; }
+  gate() { if (this.ok) this.m.gain.setTargetAtTime(this.level(), this.c.currentTime, 0.02); }
+  hush() { this.talk = null; this.duck(false); try { speechSynthesis.cancel(); } catch {} }
+  setOn(v) { this.on = v; if (!v) this.hush(); this.gate(); }
+  hide(v) { this.hidden = v; if (v) this.hush(); this.gate(); }
+  duck(v) { if (!this.ok) return; clearTimeout(this.dk); this.duckG.gain.setTargetAtTime(v ? DUCK : 1, this.c.currentTime, v ? 0.027 : 0.1); if (v) this.dk = setTimeout(() => this.duck(false), 4000); }   // zegar na wypadek zgubionego onend
+  say(t) {
+    if (!this.voice || !this.on) return;
+    try {
+      const S = speechSynthesis; this.pl ||= S.getVoices().find((v) => /^pl/i.test(v.lang)); if (!this.pl) return; if (S.speaking && S.pending) S.cancel(); const u = new SpeechSynthesisUtterance(t); u.voice = this.pl; u.lang = 'pl-PL'; u.rate = 1.35; u.volume = 1;
+      this.talk = u; u.onstart = () => { if (this.on && !this.quiet) this.duck(true); }; u.onend = u.onerror = () => { if (this.talk === u) { this.talk = null; this.duck(false); } }; S.speak(u);
+    } catch {}
+  }
+}

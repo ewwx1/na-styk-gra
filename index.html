@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Na styk</title>
+<meta name="description" content="Przeglądarkowa gra rajdowa. Zbuduj auto w garażu, śruba po śrubie, i przejedź nim odcinek na styk.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pl_PL">
+<meta property="og:title" content="Na styk">
+<meta property="og:description" content="Przeglądarkowa gra rajdowa. Zbuduj auto w garażu, śruba po śrubie, i przejedź nim odcinek na styk.">
+<meta property="og:url" content="https://ewwx1.github.io/na-styk-gra/">
+<meta property="og:image" content="https://ewwx1.github.io/na-styk-gra/podglad.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="css/ui.css">
+</head>
+<body>
+<canvas id="view" aria-label="Widok gry"></canvas>
+
+<main id="menu">
+  <header class="top"><h1 class="logo" aria-label="Na styk">Na styk</h1><span id="cash"></span></header>
+  <div class="seg" id="modes" role="tablist" aria-label="Tryb gry"><button role="tab" data-mode="solo">Na czas</button><button role="tab" data-mode="cup">Mistrzostwa</button><button role="tab" data-mode="net">Ze znajomymi</button></div>
+  <div class="body"><div id="lead"></div>
+  <section id="s-map"><h2>Odcinek</h2><div class="pick" id="maps"></div></section>
+  <div id="s-extra"></div>
+  <section id="s-car"><h2>Auto</h2><div class="pick" id="cars"></div></section>
+  <section id="s-lvl"><h2>Poziom</h2><div class="seg" id="lvl" role="group" aria-label="Poziom"></div><div id="about"></div></section></div>
+  <div class="two"><button class="tog" id="togarage">Garaż</button>
+  <button class="go" id="go" disabled>Ładowanie</button></div>
+  <div class="opts"><button id="help">Sterowanie</button><button id="opt">Ustawienia</button><button id="who">Autorzy</button><button id="full">Pełny ekran</button></div>
+</main>
+
+<div id="hud" hidden>
+  <div id="notes"></div>
+  <div id="clock"><b id="time">0:00.00</b><span id="gate">Bramka 0 z 17</span></div>
+  <div id="delta"></div><ol id="field" hidden></ol>
+  <svg id="map" aria-hidden="true"></svg>
+  <div id="toast" role="status"></div>
+  <div id="count" hidden></div>
+  <div id="dash"><svg viewBox="0 0 176 8" preserveAspectRatio="none" aria-hidden="true"><path class="bg" d="M0 4H176"/><path class="rd" id="red" d="M0 4H176"/><path class="fg" id="rev" d="M0 4H176"/></svg><em id="gear">1</em><b id="kmh">0</b><small>km/h</small><div id="adr"><i></i><span>Dopalanie <kbd>E</kbd></span></div><div id="bst" hidden><i></i><span>0,0 bar</span></div></div>
+  <div id="hurt" hidden><svg viewBox="0 0 44 78" aria-hidden="true"><path data-p="front" d="M9 14Q22 2 35 14L34 24H10Z"/><path data-p="body" d="M10 27H34V52H10Z"/><path data-p="rear" d="M10 55H34L35 68Q22 75 9 68Z"/><path data-p="w0" d="M2 14H7V26H2Z"/><path data-p="w1" d="M37 14H42V26H37Z"/><path data-p="w2" d="M2 54H7V66H2Z"/><path data-p="w3" d="M37 54H42V66H37Z"/></svg><span id="hurtt"></span></div>
+  <button id="pausebtn">Pauza</button><button id="viewbtn">Widok</button>
+  <div id="hint">Strzałki lub WSAD, spacja: ręczny, E: dopalanie, R: powrót na drogę</div>
+</div>
+<section id="garage" aria-label="Garaż" hidden>
+  <div class="gh"><div><h2 id="gname"></h2><small id="gbase"></small></div><span id="gcash"></span></div>
+  <div id="gstat"></div><div id="gjob" role="status" hidden></div><div id="gtabs" hidden></div><div id="gbody"></div>
+  <button id="gwalk">Chodź po garażu</button>
+  <div class="gf"><button id="gout">Menu</button><button id="gdrive">Na odcinek</button></div>
+</section>
+<div id="walk" hidden><i id="wdot"></i><button id="wout">Wróć do panelu</button><div id="wact"><b id="wname" hidden></b><button id="wuse" hidden></button><button id="whood" hidden></button></div><div id="whint"></div></div>
+<div id="tags" hidden></div>
+<div id="job" hidden><div id="bolts"></div><div id="jtop" role="status"><small id="jn"></small><b id="jt"></b><small id="jh"></small><i id="jbar"></i></div><p id="bhint" role="status"></p><div id="jbot"><div id="wr" role="group" aria-label="Klucze"></div><button id="jstop">Przerwij</button></div></div>
+<div id="gtoast" role="status"></div>
+<div id="touch" hidden>
+  <button id="tl" aria-label="Skręt w lewo"><svg viewBox="0 0 24 24"><path d="M16 3 5 12l11 9z"/></svg></button><button id="tr" aria-label="Skręt w prawo"><svg viewBox="0 0 24 24"><path d="m8 3 11 9-11 9z"/></svg></button>
+  <button id="td" hidden aria-label="Bieg niżej">C −</button><button id="tu" hidden aria-label="Bieg wyżej">V +</button>
+  <button id="tb">Hamulec</button><button id="th">Ręczny</button><button id="to">Moc</button><button id="tg">Gaz</button>
+</div>
+
+<div id="panel" hidden><div id="card" role="dialog" aria-modal="true"></div></div>
+<div id="fail" hidden></div>
+<div id="fps" hidden></div>
+
+<script>addEventListener('error',e=>{if(e.target!==window&&e.target.tagName!=='SCRIPT')return;const f=document.getElementById('fail');if(f.hidden){f.hidden=false;f.textContent='Gra się nie uruchomiła: '+(e.message||'nie udało się pobrać plików').slice(0,120)+'. Odśwież stronę.'}},true)</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

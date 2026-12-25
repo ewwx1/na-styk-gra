@@ -1,0 +1,140 @@
+// Tryby gry w menu: na czas, mistrzostwa, ze znajomymi. Do tego serwis, pokój sieciowy i wyniki wyścigu.
+import { MAPS } from '../trasa/maps.js';
+import { LEVELS } from '../auto/assist.js';
+import { BASES, newProject, normalize, lacks } from '../auto/parts.js';
+import { PARTS, broken, fix, minutes, price, readDamage, worst } from '../auto/damage.js';
+import { about, CUPS, DRIVERS, LATE, SERVICE_MIN, finishStage, left, newCup, over, place, prizeOf, readCup, repair, rivalTime, table } from './cup.js';
+import { Net, cleanCode, newCode } from './net.js';
+import { RANKS, rankOf } from './jobs.js';
+import { MAX, Rivals } from './rivals.js';
+
+const $ = (i) => document.getElementById(i), FRAIL = { easy: 0.6, normal: 1, hard: 1.3 }, BOT = { easy: 0.68, normal: 0.8, hard: 0.95 }, PATCH = 0.35;
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+// na zwykłej stronie WWW nie ma pokoi Claude, zostaje połączenie bezpośrednie z zaproszeniem w linku
+const WEB = () => !LOCAL && !window.claude, INV = '#gra=', bare = (t) => String(t).trim().split(INV).pop();
+const plural = (n, a, b, c) => (n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c);
+
+export class Modes {
+  constructor(o) {
+    Object.assign(this, o); const { db, S } = this; if (!['solo', 'cup', 'net'].includes(S.mode)) S.mode = 'solo'; db.dmg = db.dmg && typeof db.dmg === 'object' ? db.dmg : {}; db.cup = readCup(db.cup); if (db.cup && !db.projects.some((p) => p.id === db.cup.car)) db.cup = null; S.bots = Math.min(MAX - 1, Math.max(0, S.bots ?? 2) | 0); S.pick = CUPS[S.pick] ? S.pick : 'las';
+    this.net = new Net({ state: (id, d) => this.state(id, d), lobby: () => this.lobby(), left: (id) => this.gone(id), lost: () => { const race = this.g.duel && this.ui() === 'race'; this.net.leave(); this.toast(race ? 'Połączenie przerwane, jedziesz dalej z botami' : 'Połączenie z pokojem przerwane', 'bad', 3000); this.menu(); } }); this.net.onJoin = () => { $('panel').hidden = true; this.menu(); }; this.net.onFail = () => this.toast('Przeglądarki nie znalazły drogi do siebie', 'bad', 3500);
+    this.sent = 0; this.seen = {}; this.goN = null; this.sig = {}; addEventListener('pagehide', () => this.net.leave());
+    $('modes').onclick = (e) => { const m = e.target.closest('[data-mode]')?.dataset.mode; if (m) { S.mode = m; this.keep(); this.menu(); this.fit(); } };
+    $('modes').onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const B = [...$('modes').children], b = B[(B.indexOf(document.activeElement) + d + B.length) % B.length]; b.focus(); b.click(); };
+    document.addEventListener('click', (e) => this.click(e)); $('menu').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'jcode') this.join(); }); $('menu').addEventListener('change', (e) => { if (e.target.id === 'nick') { S.nick = e.target.value.trim().slice(0, 14); this.keep(); this.net.set({ n: this.nick }); } });
+  }
+  get cup() { return this.db.cup; } get nick() { return this.S.nick || 'Gracz'; }
+  frail(l = this.S.lvl) { return this.S.dmg === false ? 0 : FRAIL[l]; }
+  // odcinek, który ma być wczytany w tle menu
+  want() { const { S } = this; if (S.mode === 'cup' && this.cup) return over(this.cup) ? this.g.mapId || S.map : CUPS[this.cup.id].maps[this.cup.i]; if (S.mode === 'net' && this.net.live && !this.net.host) { const m = this.net.boss?.d.m; if (Object.hasOwn(MAPS, m)) return m; } return S.map; }
+  fit() { this.load(this.want()); }
+  damage(id = this.S.car) { return (this.db.dmg[id] = readDamage(this.db.dmg[id])); }
+
+  // ---------- menu ----------
+  draw() {
+    const { S, db } = this, m = S.mode, C = this.cup, live = this.net.live, guest = live && !this.net.host; for (const b of $('modes').children) { const on = b.dataset.mode === m; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
+    $('s-map').hidden = m === 'cup' || (m === 'net' && guest); $('s-car').hidden = $('s-lvl').hidden = m === 'cup' && !!C; $('about').textContent = LEVELS[S.lvl].note; let lead = '', extra = '';
+    if (m === 'solo') { const d = this.damage(), w = broken(d); if (w.length) lead = `<div class="lst" style="margin-top:12px"><button class="rowsel" data-do="service"><span><b>Auto jest uszkodzone</b><small>${w.map((k, i) => (i ? PARTS[k].name.toLowerCase() : PARTS[k].name)).join(', ')}</small></span><span>Serwis</span></button></div>`; lead = `<div class="lst" style="margin-top:12px"><button class="rowsel" data-do="jobs"><span><b>Zlecenia klientów</b><small>${this.esc(this.orders().brief())}</small></span><span>${RANKS[rankOf(db.jobs.rep)].name}</span></button><button class="rowsel" data-do="junk"><span><b>Złomowisko</b><small>${this.junk().brief()}</small></span><span>${this.junk().tally()}</span></button></div>` + lead; }
+    if (m === 'cup') lead = C ? this.cupHtml(C) : `<h2>Puchar</h2><div class="lst">${Object.values(CUPS).map((c) => `<button class="rowsel" data-cup="${c.id}" aria-pressed="${S.pick === c.id}"><span><b>${c.name}</b><small>${c.note}</small></span><span>${c.maps.length} ${plural(c.maps.length, 'odcinek', 'odcinki', 'odcinków')}<br>ok. ${about(...c.maps)}\u00a0min</span></button>`).join('')}</div><p style="margin-top:12px">Liczy się suma czasów. Uszkodzenia zostają, a między odcinkami masz ${SERVICE_MIN} minut serwisu.</p>`;
+    if (m === 'net') { lead = live ? this.lobbyHtml() : this.doorHtml(); const room = MAX - Math.max(1, live ? this.net.players().length : 1); if (!guest) extra = `<h2>Boty</h2><div class="seg" style="grid-template-columns:repeat(${room + 1},1fr)">${Array.from({ length: room + 1 }, (_, i) => `<button data-bots="${i}" aria-pressed="${Math.min(S.bots, room) === i}">${i || 'Brak'}</button>`).join('')}</div>`; }
+    const f = document.activeElement?.id, v = f === 'nick' || f === 'jcode' ? $(f).value : null; $('lead').innerHTML = lead; $('s-extra').innerHTML = extra; if (v !== null && $(f)) { $(f).value = v; $(f).focus(); } this.label();
+  }
+  // napis na głównym przycisku mówi, co się stanie
+  label() {
+    if (this.busy()) return; const { S } = this, C = this.cup, b = $('go'); let t = S.mode === 'solo' && this.test() ? 'Jazda próbna' : 'Jedź', off = false;
+    if (S.mode === 'cup') t = !C ? 'Zacznij puchar' : over(C) ? 'Zakończ puchar' : C.open ? 'Serwis' : `Odcinek ${C.i + 1}`; if (S.mode === 'net') { if (this.net.live) { const P = this.net.players(), wait = P.filter((p) => p.d.r !== this.want()).length; if (!this.net.host) { t = 'Czekam na start'; off = true; } else if (wait) { t = `Czekam na ${wait} z ${P.length}`; off = true; } else t = 'Start'; } else if (!S.bots) { t = 'Dodaj boty lub gracza'; off = true; } else t = 'Jedź z botami'; }
+    if (b.textContent !== t) b.textContent = t; b.disabled = off;
+  }
+  go() {
+    const { S } = this; if (S.mode === 'solo') return this.start(); if (S.mode === 'net') return this.launch();
+    let C = this.cup; if (!C) { C = this.db.cup = newCup(S.pick, S.car, S.lvl); C.dmg = readDamage(this.damage()); this.keep(); this.menu(); this.fit(); return; } if (over(C)) return this.closeCup(); if (C.open) return this.service(); this.start();
+  }
+  tableHtml(C) { const R = table(C, this.name(C)), a = R[0].t; return `<table class="tab">${R.map((r, i) => `<tr${r.me ? ' class="me"' : ''}><td>${i + 1}</td><td>${this.esc(r.name)}</td><td>${i ? '+' + (r.t - a).toFixed(1).replace('.', ',') + ' s' : this.fmt(r.t, 1)}</td></tr>`).join('')}</table>`; }
+  name(C) { return this.db.projects.find((p) => p.id === C.car)?.name || 'Ty'; }
+  cupHtml(C) {
+    const Q = CUPS[C.id], n = C.mine.length; return `<h2>${Q.name}</h2>${n ? this.tableHtml(C) : `<p>Jedziesz autem ${this.esc(this.name(C))}, poziom ${LEVELS[C.lvl].name.toLowerCase()}. Rywale mają już swoje auta na starcie.</p>`}<h2>Odcinki</h2><ol class="legs">${Q.maps.map((m, i) => `<li${i === C.i ? ' class="now"' : ''}><span>${MAPS[m].name}, ${MAPS[m].place.split(', ').at(-1)}</span><span>${i < n ? this.fmt(C.mine[i]) : ''}</span></li>`).join('')}</ol><button class="lnk" data-do="quitcup">Porzuć puchar</button>`;
+  }
+  doorHtml() {
+    const esc = this.esc; return `<h2>Twoje imię na liście</h2><div class="fld" style="grid-template-columns:1fr;margin-top:0"><input id="nick" maxlength="14" autocomplete="off" placeholder="Gracz" aria-label="Twoje imię na liście" value="${esc(this.S.nick || '')}"></div>${WEB() ? `<h2>Wyścig przez internet</h2><button class="b2 wide" style="margin-top:0" data-do="wirehost">Zaproś znajomego</button><p style="margin-top:12px" id="neterr">${this.err || 'Wysyłasz link, a znajomy odsyła Ci kod. Oboje musicie mieć grę otwartą.'}</p><button class="lnk" data-do="wire">Jak działa połączenie</button>` : `<h2>Pokój</h2><button class="b2 wide" style="margin-top:0" data-do="host">Załóż pokój</button><div class="fld"><input id="jcode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Kod od znajomego" aria-label="Kod pokoju"><button class="b2" data-do="join">Dołącz</button></div><p style="margin-top:12px" id="neterr">${this.err || 'Kod działa, gdy obie osoby otworzą tę samą stronę gry i mają do niej dostęp.'}</p><button class="lnk" data-do="wire">Połącz komputery bezpośrednio</button>`}`;
+  }
+  lobbyHtml() {
+    const N = this.net, P = N.players(), esc = this.esc, wire = N.kind === 'wire', m = this.want(); return `${wire ? '' : `<div class="code"><b>${esc(N.code)}</b><small>Podaj ten kod znajomym. Zmieszczą się ${MAX} auta.</small></div>`}<h2>W pokoju</h2><ol class="legs">${P.map((p, i) => `<li class="${p.me ? 'now' : ''}"><span>${esc(String(p.d.n || 'Gracz').slice(0, 14))}${i ? '' : ', prowadzi'}</span><span>${p.d.r === m ? BASES[normalize(p.d.b).base].short : 'wczytuje'}</span></li>`).join('')}</ol>${wire && N.link.host && P.length < MAX ? '<button class="b2 wide" data-do="invite">Zaproś gracza</button>' : ''}${N.host ? '' : `<p style="margin-top:12px">Odcinek: <b>${MAPS[m].name}</b>. Wybiera go prowadzący.</p>`}<button class="lnk" data-do="leave">Wyjdź z pokoju</button>`;
+  }
+  click(e) {
+    const q = (k) => e.target.closest?.(`[data-${k}]`)?.dataset[k], a = q('do'), c = q('cup'), b = q('bots'), f = q('fix'), S = this.S; if (c) { S.pick = c; this.keep(); this.draw(); } if (b !== undefined && b !== null) { S.bots = +b; this.keep(); this.draw(); } if (f) this.mend(f);
+    if (a) ({ jobs: () => this.garage('jobs'), junk: () => this.garage('junk'), service: () => { if (this.ui() === 'done') { this.toMenu(); this.fit(); } this.service(); }, quitcup: () => this.panel('<h2>Porzucić puchar?</h2><p>Dotychczasowe czasy przepadną. Uszkodzenia auta zostaną.</p><div class="btns"><button data-do="dropcup">Porzuć</button><button data-a="close">Zostań</button></div>'), dropcup: () => { if (this.cup?.dmg) this.db.dmg[this.cup.car] = this.cup.dmg; this.db.cup = null; $('panel').hidden = true; this.keep(); this.menu(); this.fit(); }, patch: () => { const d = this.damage(); for (const k of broken(d)) fix(d, k, PATCH); this.keep(); this.service(); this.menu(); }, ready: () => { this.cup.open = false; this.keep(); $('panel').hidden = true; if (this.ui() !== 'menu') this.toMenu(); this.menu(); this.load(this.want()).then(() => this.start()); }, cupmenu: () => { this.S.mode = 'cup'; this.toMenu(); this.fit(); },
+      host: () => this.host(), join: () => this.join(), leave: () => { this.net.leave(); this.err = ''; this.menu(); this.fit(); }, wire: () => this.wireUi(), invite: () => this.invite(), wirehost: () => this.wireHost(), wirejoin: () => this.wireJoin(), wireok: () => this.wireOk(), copy: () => { const t = $('kodja'); t.select(); (navigator.clipboard?.writeText(t.value) || Promise.reject()).then(() => { e.target.textContent = 'Skopiowane'; }, () => { try { document.execCommand('copy'); e.target.textContent = 'Skopiowane'; } catch { e.target.textContent = 'Zaznaczone, wciśnij Ctrl+C'; } }); }, again: () => this.launch(), room: () => { this.S.mode = 'net'; this.toMenu(); } })[a]?.();
+  }
+
+  // ---------- uszkodzenia i serwis ----------
+  service() {
+    const C = this.S.mode === 'cup' && this.cup && this.cup.open ? this.cup : null, d = C ? C.dmg : this.damage(), list = broken(d), all = list.reduce((a, k) => a + price(d, k), 0), free = this.S.free, m = C ? left(C) : 0, cash = this.cash;
+    const row = (k) => `<div><span><b>${PARTS[k].name}</b><small>${PARTS[k].bad}</small><i style="--v:${Math.round(d[k] * 100)}%;--c:var(--${d[k] > 0.5 ? 'bad' : 'warn'})"></i></span><button class="b2" data-fix="${k}"${!C && !free && price(d, k) > this.db.money ? ' disabled' : ''}>${C ? minutes(d, k) + ' min' : free ? 'Napraw' : cash(price(d, k))}</button></div>`;
+    this.panel(`<h2>Serwis</h2>${C ? `<div class="clk${m < 0 ? ' late' : ''}"><b>${m < 0 ? '+' + -m : m} min</b><span>${m < 0 ? `spóźnienia, kara ${C.late} s` : 'zostało do wyjazdu'}</span></div><p>Nie musisz naprawiać wszystkiego. Każda minuta po czasie to ${LATE} s kary.</p>` : `<p>${free ? 'Części są za darmo.' : 'Masz ' + cash(this.db.money) + '.'}</p>`}${list.length ? `<div class="srv">${list.map(row).join('')}</div>` : '<p>Auto jest sprawne.</p>'}<div class="btns main">${C ? `<button data-do="ready">Jedź: ${MAPS[CUPS[C.id].maps[C.i]].name}</button><button data-a="close">Wróć</button>` : `${list.length > 1 && (free || all <= this.db.money) ? `<button data-fix="all">Napraw wszystko${free ? '' : ', ' + cash(all)}</button>` : ''}<button data-a="close">Gotowe</button>${worst(d) > PATCH && !free ? `<button data-do="patch">Prowizorka za darmo</button>` : ''}`}</div>`);
+  }
+  mend(k) {
+    const C = this.S.mode === 'cup' && this.cup?.open ? this.cup : null; if (C) repair(C, k); else { const d = this.damage(); for (const q of k === 'all' ? broken(d) : [k]) { const c = this.S.free ? 0 : price(d, q); if (c > this.db.money) break; this.db.money -= c; fix(d, q); } }
+    this.snd.unlock(); this.snd.tone(520, 0.08, 0.12, 'triangle'); this.snd.tone(780, 0.16, 0.12, 'triangle', undefined, 0.07); this.keep(); this.menu(); this.service();
+  }
+  // stan auta na starcie i zapis po mecie
+  before() { const cup = this.S.mode === 'cup' && this.cup && !over(this.cup) ? this.cup : null; return cup ? cup.dmg : this.damage(); }
+  after(t) { const d = this.g.car.dmg, C = this.S.mode === 'cup' && this.cup && !over(this.cup) ? this.cup : null; if (C) { finishStage(C, t, d); this.db.dmg[C.car] = readDamage(d); } else this.db.dmg[this.S.car] = readDamage(d); this.keep(); return C; }
+  cupResult(C) { const p = place(C), n = CUPS[C.id].maps.length; return `<h2 style="margin-top:20px;font-size:20px">${over(C) ? `${CUPS[C.id].name}: ${p}. miejsce` : `Po ${C.i} z ${n} odcinków: ${p}. miejsce`}</h2>${this.tableHtml(C)}<div style="height:16px"></div>`; }
+  closeCup() { const C = this.cup, p = place(C), won = prizeOf(C); this.db.money += won; this.db.cups = { ...this.db.cups, [C.id]: Math.min(p, this.db.cups?.[C.id] || 9) }; this.db.cup = null; this.keep(); this.toMenu(); this.fit(); this.panel(`<h2>${CUPS[C.id].name}, ${p}. miejsce</h2>${this.S.free ? '' : `<p class="won">Nagroda ${this.cash(won)}, masz ${this.cash(this.db.money)}</p>`}<div class="btns"><button data-a="close">Zamknij</button></div>`); }
+
+  // ---------- pokój ----------
+  hello() { return { n: this.nick, b: this.proj(), m: this.S.map, r: this.g.loading ? '' : this.g.mapId || '', c: null, x: [], t: 0, go: null }; }
+  async connect(kind, code) { this.err = 'Łączę'; this.menu(); this.goN = null; this.seen = {}; try { await this.net.open(kind, code, this.hello()); this.err = ''; } catch (e) { this.err = e.message === 'noroom' ? 'Ta strona nie pozwala Ci na pokój z kodem. Połącz komputery bezpośrednio, przycisk jest niżej.' : 'Nie udało się wejść do pokoju. Spróbuj jeszcze raz.'; } this.menu(); this.fit(); }
+  host() { const nick = $('nick')?.value.trim(); if (nick) this.S.nick = nick.slice(0, 14); this.keep(); return this.connect(LOCAL && !window.claude ? 'tab' : 'room', newCode()); }
+  join() { const c = cleanCode($('jcode').value), nick = $('nick').value.trim(); if (nick) this.S.nick = nick.slice(0, 14); this.keep(); if (c.length < 4) { $('neterr').textContent = 'Kod ma 4 znaki.'; return; } return this.connect(LOCAL && !window.claude ? 'tab' : 'room', c); }
+  lobby() {
+    if (!this.net.live) return; const sig = JSON.stringify(this.net.players().map(({ id, d }) => [id, d.n, d.m, d.r, d.j, d.go?.n, d.b?.base])); if (sig === this.lsig) return; this.lsig = sig; const B = this.net.boss, go = B?.d.go; this.net.host || this.fit();
+    if (go && Number.isFinite(go.n) && go.n !== this.goN) { this.goN = go.n; if (Array.isArray(go.ids) && go.ids.includes(this.net.me) && Object.hasOwn(MAPS, go.map) && this.g.mapId === go.map && !this.g.loading) this.begin(go); } if (this.ui() === 'menu' && this.S.mode === 'net') this.draw();
+  }
+  // gotowość: odcinek wczytany i gracz nie siedzi w garażu
+  tick() { if (!this.net.live) return; const u = this.ui(), r = !this.g.loading && !this.busy() && (u === 'done' || u === 'menu') && !lacks(this.proj()) ? this.g.mapId : ''; if (r !== this.net.mine.r) this.net.set({ r }); const p = this.proj(), s = JSON.stringify(p); if (s !== this.bsig) { this.bsig = s; this.net.set({ b: p }); } if (this.net.host && this.net.mine.m !== this.S.map) this.net.set({ m: this.S.map }); }
+  launch() {
+    const N = this.net, S = this.S; if (!N.live) return this.begin({ map: this.want(), ids: ['me'], bots: S.bots, lvl: S.lvl }); if (!N.host) return; const P = N.players(), map = this.want(); if (P.some((p) => p.d.r !== map)) { this.toast('Poczekaj, aż wszyscy wczytają odcinek', 'bad', 2000); return; }
+    const go = { n: Date.now(), map, ids: P.map((p) => p.id), bots: Math.min(S.bots, MAX - P.length), lvl: S.lvl }; this.goN = go.n; N.set({ go }); this.begin(go);
+  }
+  begin(go) {
+    const N = this.net, me = N.live ? N.me : 'me', boss = go.ids[0], R = this.g.rivals, list = []; go.ids.slice(0, MAX).forEach((id, i) => { if (id === me) { this.g.slot = i; return; } const d = N.peers.get(id)?.d; if (d) list.push({ id, name: String(d.n || 'Gracz').slice(0, 14), build: d.b, bot: 0, slot: i }); });
+    for (let k = 0; k < Math.min(MAX - go.ids.length, go.bots | 0); k++) list.push({ id: `${boss}/${k}`, name: DRIVERS[k].name, build: { ...newProject(DRIVERS[k].base), liv: 1 }, bot: boss === me ? (BOT[go.lvl] || 0.8) + 0.03 - k * 0.03 : 0, slot: go.ids.length + k, frail: 0.6 });
+    R.me = me; this.seen = {}; this.sent = 0; this.start(list); this.live = true;
+  }
+  gone(id) { for (const r of [...this.g.rivals.all]) if (r.id === id || r.id.startsWith(id + '/')) { this.g.rivals.drop(r.id); if (this.ui() === 'race') this.toast(`${r.name} znika z trasy`, '', 1800); } }
+  state(id, d) {
+    if (!this.g.duel || !this.live) return; const t = performance.now(), R = this.g.rivals; if (d.c && typeof d.c === 'object' && Number.isFinite(d.t)) for (const [k, a] of Object.entries(d.c).slice(0, MAX)) if (k === id || (k.startsWith(id + '/') && id === this.net.boss?.id)) R.net(k, a, d.t, t);
+    if (Array.isArray(d.x)) for (const h of d.x.slice(0, 8)) if (h && h.i > (this.seen[id] || 0)) { this.seen[id] = h.i; if (R.receive(h, this.g.car, t) && h.to === R.me) this.snd.impact('rock', 0.5); }
+  }
+  // wołane co klatkę: 20 razy na sekundę rozsyła własne auto i boty
+  frame(now) {
+    const g = this.g; if ((this.beat = (this.beat || 0) + 1) % 20 === 0) { this.tick(); if (this.ui() === 'menu') this.label(); } if (!g.duel || !this.live || (this.ui() !== 'race' && this.ui() !== 'done')) return;
+    if (this.net.live && now - this.sent > 50) { this.sent = now; const c = { [this.net.me]: Rivals.pack(g.car, this.fin) }; for (const r of g.rivals.all) if (r.drive) c[r.id] = Rivals.pack(r.C, r.fin); this.net.cars(c, g.rivals.out); } g.rivals.out = g.rivals.out.filter((h) => now - h.t < 600); if (this.ui() === 'done' && this.beat % 30 === 0) this.board();
+  }
+  order() { const g = this.g, all = [{ name: this.net.live ? this.nick : 'Ty', me: true, s: g.car.s, fin: this.fin, v: g.car.speed }, ...g.rivals.all.map((r) => ({ name: r.name, s: r.C.s, fin: r.fin, v: r.C.speed }))]; return all.sort((a, b) => (a.fin || 1e9) - (b.fin || 1e9) || b.s - a.s); }
+  board() {
+    const O = this.order(), i = O.findIndex((o) => o.me), a = O[0].fin, on = O.some((o) => !o.fin), h = `<h2>${i + 1}. miejsce</h2><p>${MAPS[this.g.mapId].name}${on ? ', część aut jeszcze jedzie' : ''}</p><table class="tab" style="margin-bottom:16px">${O.map((o, k) => `<tr${o.me ? ' class="me"' : ''}><td>${k + 1}</td><td>${this.esc(o.name)}</td><td>${o.fin ? (k ? '+' + (o.fin - a).toFixed(1).replace('.', ',') + ' s' : this.fmt(o.fin, 1)) : 'na trasie'}</td></tr>`).join('')}</table><div class="btns">${!this.net.live || this.net.host ? '<button data-do="again">Rewanż</button>' : ''}<button data-do="room">${this.net.live ? 'Pokój' : 'Menu'}</button></div>`;
+    if (h !== this.bh) { this.bh = h; const f = document.activeElement?.dataset?.do; this.panel(h); if (f) $('card').querySelector(`[data-do=${f}]`)?.focus({ preventScroll: true }); }
+  }
+
+  // ---------- bezpośrednie połączenie: dwa kody przez komunikator ----------
+  wireUi() { const nick = $('nick')?.value.trim(); if (nick) { this.S.nick = nick.slice(0, 14); this.keep(); } this.panel(`<h2>Połącz komputery bezpośrednio</h2><p>Nikt nie potrzebuje konta. Prowadzący wysyła długi kod komunikatorem, znajomy odsyła swój. Druga osoba pozna Twój adres IP, a adres sprawdza publiczny serwer Google. W części sieci takie połączenie się nie uda.</p><div class="btns"><button data-do="wirehost">Zapraszam znajomych</button><button data-do="wirejoin">Mam kod od znajomego</button></div>`); }
+  async wireHost() { const nick = $('nick')?.value.trim(); if (nick) { this.S.nick = nick.slice(0, 14); this.keep(); } await this.connect('wire', ''); return this.invite(); }
+  async invite() {
+    this.panel('<h2>Zaproszenie</h2><p>Przygotowuję kod.</p>'); try { const L = this.net.link; L.host = true; const web = WEB(), code = (web ? location.href.split('#')[0] + INV : '') + await L.invite(); this.step = 'host'; this.panel(`<h2>Zaproszenie</h2><p>1. Wyślij ten ${web ? 'link' : 'kod'} jednej osobie. Nie zamykaj gry, dopóki nie odpowie.</p><textarea class="ta" id="kodja" readonly aria-label="${web ? 'Link z zaproszeniem' : 'Kod zaproszenia'}">${code}</textarea><button class="b2 wide" data-do="copy">Kopiuj ${web ? 'link' : 'kod'}</button><p style="margin-top:20px">2. Wklej kod, który odeśle.</p><textarea class="ta" id="kodty" aria-label="Kod odpowiedzi" placeholder="Kod od znajomego"></textarea><p id="werr" style="margin:8px 4px 12px"></p><div class="btns"><button data-do="wireok">Połącz</button><button data-a="close">Zamknij</button></div>`); } catch { this.panel('<h2>Nie da się połączyć</h2><p>Ta przeglądarka albo strona blokuje bezpośrednie połączenia. Zostaje pokój z kodem.</p><div class="btns"><button data-a="close">Zamknij</button></div>'); this.net.leave(); this.menu(); }
+  }
+  // wejście z linku: zaproszenie znika z paska adresu, bo działa tylko raz
+  invited() {
+    if (!location.hash.startsWith(INV)) return; const code = bare(location.hash); history.replaceState(null, '', location.pathname + location.search); this.S.mode = 'net'; this.keep(); this.menu(); this.step = 'join';
+    this.panel(`<h2>Znajomy zaprasza do wyścigu</h2><p>Podaj imię, a potem odeślij kod, który się pokaże.</p><div class="fld" style="grid-template-columns:1fr"><input id="wnick" maxlength="14" autocomplete="off" placeholder="Gracz" aria-label="Twoje imię na liście" value="${this.esc(this.S.nick || '')}"></div><textarea id="kodty" hidden></textarea><p id="werr" style="margin:8px 4px 12px"></p><div class="btns"><button data-do="wireok">Dołącz</button><button data-a="close">Nie teraz</button></div>`); $('kodty').value = code; $('wnick').focus();
+  }
+  wireJoin() { this.step = 'join'; this.panel('<h2>Dołącz do znajomego</h2><p>1. Wklej kod zaproszenia.</p><textarea class="ta" id="kodty" aria-label="Kod zaproszenia" placeholder="Kod od znajomego"></textarea><p id="werr" style="margin:8px 4px 12px"></p><div class="btns"><button data-do="wireok">Dalej</button><button data-a="close">Zamknij</button></div>'); }
+  async wireOk() {
+    const v = bare($('kodty').value), nick = $('wnick')?.value.trim(); if (nick) { this.S.nick = nick.slice(0, 14); this.keep(); } $('werr').textContent = 'Łączę'; try {
+      if (this.step === 'host') { await this.net.link.accept(v); $('werr').textContent = 'Czekam, aż przeglądarki się znajdą'; return; }
+      await this.connect('wire', ''); const code = await this.net.link.answer(v); this.panel(`<h2>Odeślij odpowiedź</h2><p>2. Wyślij ten kod z powrotem. Okno zamknie się samo, gdy znajomy go wklei.</p><textarea class="ta" id="kodja" readonly aria-label="Kod odpowiedzi">${code}</textarea><div class="btns" style="margin-top:12px"><button data-do="copy">Kopiuj kod</button><button data-a="close">Zamknij</button></div>`);
+    } catch { if (this.step !== 'host') { this.net.leave(); this.wireJoin(); } $('werr').textContent = 'Ten kod jest niepełny albo stary. Skopiuj go jeszcze raz w całości.'; }
+  }
+}
+export { rivalTime };
