@@ -23,8 +23,10 @@ import { buildCity } from '../miasto/siec.js';
 import { layout } from '../miasto/zabudowa.js';
 import { cityField, groundMaterial, buildGround, river } from '../miasto/grunt.js';
 import { buildHouses, bakeCity } from '../miasto/domy.js';
+import { buildFacades } from '../miasto/fasady.js';
 import { buildFurniture } from '../miasto/rekwizyty.js';
 import { Roam } from '../miasto/jazda.js';
+import { dropLight, loadLight } from '../miasto/swiatlo.js';
 import { clamp, lerp, smooth } from '../noise.js';
 
 // skala, próbki MSAA, mapa cieni, promień pełnych drzew, gęstość trawy, SSAO, poświata, maks. gęstość pikseli
@@ -50,7 +52,7 @@ export class Engine {
     const map = MAPS[mapId], tick = () => new Promise((f) => { const c = new MessageChannel(); c.port1.onmessage = f; c.port2.postMessage(0); });
     this.loading = true; this.unload(); progress(0.02); await tick();
     const L = this.L = lookOf(map); installFog(L);
-    const tex = this.tex = await loadTextures(L, map.season, (p) => progress(0.02 + p * 0.3)); await tick();
+    const tex = this.tex = await loadTextures(L, map.season, (p) => progress(0.02 + p * 0.3)); if (map.city) await loadLight(); await tick();
     const run = async (it, a, b) => { let q, t0 = performance.now(); while (!(q = it.next()).done) if (performance.now() - t0 > 24) { progress(a + q.value * b); await tick(); t0 = performance.now(); } return q.value; };
     const T = this.T = map.city ? await run(buildCity(), 0.32, 0.06) : buildTrack(map); progress(map.city ? 0.38 : 0.36); await tick();
     const plan = map.city ? layout(T) : null, lists = this.lists = plan ? plan.lists : scatter(T); this.world = plan ? plan.world : buildWorld(T, lists); this.roam = plan ? new Roam(T, plan.marks) : null; progress(0.42); await tick();
@@ -62,7 +64,7 @@ export class Engine {
     this.forest = new Forest(this.r, T, L, lists, tex, this.uniforms); this.uniforms.uFarSh = { value: this.forest.bakeShadow(this.r, field, Math.min(4096, this.r.capabilities.maxTextureSize)) }; if (plan) bakeCity(this.r, this.forest.rtS, T, plan.shapes, field, L); S.add(this.forest.group); progress(0.6); await tick();
     const soil = plan && groundMaterial(L, field, this.uniforms, tex); S.add(this.terrain = await run(plan ? buildGround(T, soil, lists) : buildTerrain(T, L, lists, field, this.uniforms, tex), 0.6, 0.28)); if (T.desert) this.terrain.add(horizon(T, this.terrain.userData.mat));
     this.grass = new Grass(T, L, tex, this.uniforms, field); S.add(this.grass.mesh); this.stones = new Stones(T, L, tex, this.uniforms, field); S.add(this.stones.mesh); progress(0.92); await tick();
-    this.houses = null; if (plan) { S.add(this.houses = buildHouses(T, plan.shapes, L), river(L, this.uniforms, tex)); await tick(); } this.props = plan ? buildFurniture(T, L, plan, soil, this.uniforms) : buildProps(T, L, this.world, this.uniforms, tex); S.add(this.props.group); progress(0.95); await tick();
+    this.houses = this.fronts = null; if (plan) { S.add(this.houses = buildHouses(T, plan.shapes, L, tex), river(L, this.uniforms, tex)); await tick(); S.add(this.fronts = buildFacades(T, plan, this.houses.userData.mat)); await tick(); } this.props = plan ? buildFurniture(T, L, plan, soil, this.uniforms) : buildProps(T, L, this.world, this.uniforms, tex); S.add(this.props.group); progress(0.95); await tick();
     this.dust = new Dust(L); this.tracks = new Tracks(T, L); this.air = L.rain ? makeRain(this.uniforms) : makeAir(T.winter && !L.rain, this.uniforms); if (L.night) this.headlights(); S.add(this.dust.mesh, this.tracks.m, this.air);
     this.show = new Show(T, L, this.props.people, this.dust, this.uniforms); S.add(this.show.birds);
     this.dcol = { dust: this.lin(L.dust), spray: this.lin('#9aa4a8'), smoke: this.lin('#cfd2d4'), dirt: this.lin(T.winter ? '#cfd8e8' : T.desert ? '#c79a66' : '#8f7a5a'), clod: this.lin(T.winter ? '#f4f7fd' : T.desert ? '#9a6f45' : '#5a4a34'), water: this.lin('#c8d2d2') };
@@ -74,7 +76,7 @@ export class Engine {
   headlights() { const l = this.beam = new THREE.SpotLight(0xffe9c8, this.T.winter ? 2600 : 5200, 130, 0.60, 0.8, 1.75), f = this.fill = new THREE.PointLight(0xffe2b8, 9, 14, 2); this.scene.add(l, l.target, f); }
   lin(h) { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }
   unload() {
-    if (!this.scene) return; const seen = new Set(); this.rivals.clear(); this.dropCar(); this.ghostMesh?.dispose(); this.ghostMat?.dispose();
+    if (!this.scene) return; dropLight(); const seen = new Set(); this.rivals.clear(); this.dropCar(); this.ghostMesh?.dispose(); this.ghostMat?.dispose();
     this.scene.traverse((o) => { if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); } if (o.isInstancedMesh) o.dispose(); const m = o.material; if (m && !seen.has(m)) { seen.add(m); for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) m[k]?.dispose(); m.dispose(); } });
     this.field.dispose(); this.env.dispose(); this.sun.dispose(); this.forest.dispose(); { const t = this.tex; for (const k of [t.albedo, t.normal, t.sky, t.leaf, ...Object.values(t.bark).flatMap((b) => [b.c, b.n])]) k.dispose(); } this.beam?.dispose(); this.fill?.dispose(); this.beam = this.fill = null; flushCars(); this.scene = null; this.car = null; this.ghostMesh = null; this.mesh = null;
   }
@@ -184,7 +186,7 @@ export class Engine {
     const L = this.L.sun, s = this.sun, d = (this._d ||= new THREE.Vector3()); this.cam.getWorldDirection(d); const ox = this.mode === 'menu' ? 0 : 30; const tx = p.x + d.x * ox, tz = p.z + d.z * ox, l = Math.hypot(...L), g = (this.box * 2) / this.q.shadow;
     const sv = (this._sv ||= new THREE.Vector3()).set(L[0] / l, L[1] / l, L[2] / l), r = (this._sr ||= new THREE.Vector3()).set(0, 1, 0).cross(sv).normalize(), u = (this._su ||= new THREE.Vector3()).crossVectors(sv, r), a1 = Math.round((tx * r.x + p.y * r.y + tz * r.z) / g) * g, a2 = Math.round((tx * u.x + p.y * u.y + tz * u.z) / g) * g, a3 = tx * sv.x + p.y * sv.y + tz * sv.z;
     s.target.position.set(r.x * a1 + u.x * a2 + sv.x * a3, r.y * a1 + u.y * a2 + sv.y * a3, r.z * a1 + u.z * a2 + sv.z * a3); s.position.copy(s.target.position).addScaledVector(sv, this.sunAt);
-    this.post.nearMist(this.car.p); this.terrain.userData.lod(cp), this.houses?.userData.lod(cp); this.forest.update(this.cam); this.grass.update(this.cam, d); this.stones.update(this.cam, d);
+    this.post.nearMist(this.car.p); this.terrain.userData.lod(cp), this.houses?.userData.lod(cp), this.fronts?.userData.lod(cp); this.forest.update(this.cam); this.grass.update(this.cam, d); this.stones.update(this.cam, d);
   }
 
   camera(dt, p, q) {

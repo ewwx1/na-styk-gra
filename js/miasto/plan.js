@@ -3,7 +3,7 @@
 import { BOX, JUNC, NAMES, PLACES, WAYS } from './dane.js';
 
 export const CITY = {
-  id: 'warszawa', name: 'Warszawa', place: 'Miasto i brzeg Wisły', season: 'summer', city: true, seed: 71, width: 12, hills: 0, look: { fogD: 0.0006 },
+  id: 'warszawa', name: 'Warszawa', place: 'Miasto i brzeg Wisły', season: 'summer', city: true, seed: 71, width: 12, hills: 0, look: { fogD: 0.0006, layers: ['gravel', 'grass', 'litter', 'rock', 'm_bruk', 'm_plyty', 'm_asfalt', 'm_tynk', 'm_cegla'] },
   grip: { road: 1.66, off: 1.22, asphalt: 1.84, cobble: 1.6 }, seg: [], box: BOX,                       // zachód, południe, wschód, północ
 };
 
