@@ -3,17 +3,19 @@ import { MAPS } from '../trasa/maps.js';
 import { TYRES, known, normalize, partKey, settle } from './parts.js';
 
 const pl = (v) => String(v).replace('.', ',');
-// ta sama granica, co w fizyce: zimą liczy się śnieg i lód, wszędzie indziej szuter
-export const snowy = (m) => MAPS[m].season === 'winter';
+// Rodzaj drogi to pole opony, które liczy się na odcinku, tak samo jak w `TYRE` w fizyce; zimą dochodzi lód
+export const kindOf = (m) => { const M = MAPS[m]; return M.season === 'winter' ? 'snow' : M.cond === 'rain' ? 'mud' : M.season === 'desert' ? 'sand' : 'sum'; };
+const NAMES = [['szuter', 'sum'], ['błoto', 'mud'], ['piasek', 'sand'], ['śnieg', 'snow'], ['lód', 'ice']];
 // Opis drogi bierze się z przebiegu odcinka, więc po zmianie trasy sam się zgadza
 export function road(m) {
-  const M = MAPS[m], ice = M.seg.reduce((a, [l, , , q]) => a + (q?.s === 'ice' ? l : 0), 0);
-  if (snowy(m)) return `ubity śnieg${ice ? `, lód przez ${ice < 1000 ? Math.round(ice / 10) * 10 + '\u00a0m' : pl((ice / 1000).toFixed(1)) + '\u00a0km'}` : ''}`;
-  return M.cond === 'rain' ? 'mokry szuter, deszcz' : M.season === 'desert' ? 'suchy szuter i piasek' : 'suchy szuter';
+  const k = kindOf(m), ice = MAPS[m].seg.reduce((a, [l, , , q]) => a + (q?.s === 'ice' ? l : 0), 0);
+  if (k === 'snow') return `ubity śnieg${ice ? `, lód przez ${ice < 1000 ? Math.round(ice / 10) * 10 + '\u00a0m' : pl((ice / 1000).toFixed(1)) + '\u00a0km'}` : ''}`;
+  return { mud: 'deszcz, błoto na szutrze', sand: 'luźny piasek', sum: 'suchy szuter' }[k];
 }
-// przyczepność względem opon uniwersalnych
-export function traits(v) {
-  const L = [['szuter', v.sum], ['śnieg', v.snow], ['lód', v.ice]].map(([n, k]) => [n, Math.round((k - 1) * 1000) / 10]).filter(([, d]) => d);
+// Przyczepność względem opon uniwersalnych. Krótki opis mówi tylko, do czego opona jest, żeby sześć kompletów zmieściło się obok siebie.
+export function traits(v, brief) {
+  const all = NAMES.map(([n, k]) => [n, Math.round((v[k] - 1) * 1000) / 10]).filter(([, d]) => d), L = brief ? all.filter(([, d]) => d > 0) : all; if (all.length && !L.length) return 'Słabsze na każdej drodze';
+  if (brief && !L.length) return 'Wszędzie równe';
   const t = L.map(([n, d]) => `${n}\u00a0${d > 0 ? '+' : '−'}${pl(Math.abs(d))}%`).join(', '); return t ? t[0].toUpperCase() + t.slice(1) : 'Równe na każdej drodze';
 }
 // Komplety do wyboru: założony i te z półki, a przy darmowych częściach cały katalog. Kolejność nie zależy od tego, co jest założone.

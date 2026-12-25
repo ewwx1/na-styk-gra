@@ -78,8 +78,8 @@ function tyre(alpha, peak) {
   const f = x < 1 ? Math.sin(x * Math.PI / 2) : Math.max(0.78, 1 - 0.11 * (x - 1));
   return alpha < 0 ? -f : f;
 }
-// opony: osobny mnożnik na szuter, śnieg i lód
-export const TYRE = (C, surf) => { const s = C.spec; return !C.track.winter ? s.sum ?? 1 : surf === 1 ? s.ice ?? 1 : s.snow ?? 1; };
+// opony: osobny mnożnik na suchy szuter, błoto po deszczu, piasek, śnieg i lód
+export const TYRE = (C, surf) => { const s = C.spec; const T = C.track; return (T.winter ? (surf === 1 ? s.ice : s.snow) : T.wet ? s.mud : T.desert ? s.sand : s.sum) ?? 1; };
 // przyczepność w zakręcie z dociskiem nadwozia przy danej prędkości
 export const HOLD = (C, surf, v) => TYRE(C, surf) * C.spec.grip * (1 + aeroK(C.spec) * v * v);
 export const aeroK = (s) => 0.8 * (s.aero || 0) / (s.m * G);

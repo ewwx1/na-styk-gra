@@ -87,8 +87,8 @@ input:focus-visible,.ta:focus-visible,select:focus-visible{outline-offset:0}
 /* wybór auta stoi pod autem, a nie w panelu */
 @media(min-width:1000px) and (min-height:561px) and (min-aspect-ratio:1/1){
   #deck{position:fixed;left:calc(432px + var(--el));right:16px;bottom:calc(16px + var(--eb));display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}#deck section{max-width:100%}#s-car h2{display:none}
-  #tset{pointer-events:auto;padding:4px;background:var(--bg)}#tset h2{margin:0 0 0 16px;color:var(--ink)}#tset p{margin:4px 16px 8px}
-  #tset .tyres{display:flex;gap:4px;background:none;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--fill2) transparent}#tset .tyres button{width:auto;flex:none;display:block;padding:8px 12px 8px 16px}#tset .tyres button::before{display:none}
+  #tset{pointer-events:auto;padding:4px;background:var(--bg)}#tset h2{margin:0 0 0 12px;color:var(--ink)}#tset p{margin:4px 16px 8px}
+  #tset .tyres{display:flex;gap:2px;background:none;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--fill2) transparent}#tset .tyres button{width:auto;flex:none;display:block;padding:8px 12px}#tset .tyres button::before{display:none}
   #cars{pointer-events:auto;display:flex;gap:4px;max-width:100%;padding:4px;background:var(--bg);overflow-x:auto;scrollbar-width:none}
   #cars button{width:auto;flex:0 1 auto;min-width:144px;display:block;padding:8px 16px}#cars button::before{display:none}#cars b,#cars small{white-space:nowrap}
 }

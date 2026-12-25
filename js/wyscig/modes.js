@@ -2,7 +2,7 @@
 import { MAPS } from '../trasa/maps.js';
 import { LEVELS } from '../auto/assist.js';
 import { BASES, TYRES, newProject, normalize, lacks } from '../auto/parts.js';
-import { change, road, sets, snowy, traits } from '../auto/tyres.js';
+import { change, road, kindOf, sets, traits } from '../auto/tyres.js';
 import { PARTS, PATCH, broken, fix, minutes, price, readDamage, worst } from '../auto/damage.js';
 import { about, CUPS, DRIVERS, LATE, SERVICE_MIN, finishStage, left, newCup, over, place, prizeOf, readCup, repair, rivalTime, table } from './cup.js';
 import { Net, cleanCode, newCode } from './net.js';
@@ -34,7 +34,7 @@ export class Modes {
   // ---------- menu ----------
   draw() {
     const { S, db } = this, m = S.mode, C = this.cup, live = this.net.live, guest = live && !this.net.host; for (const b of $('modes').children) { const on = b.dataset.mode === m; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
-    $('s-map').hidden = m === 'cup' || (m === 'net' && guest); $('s-car').hidden = $('s-lvl').hidden = m === 'cup' && !!C; const ty = m === 'cup' && (!C || over(C)) ? '' : this.tyresHtml(); $('tset').innerHTML = ty; $('tset').hidden = !ty; { const on = $('tset').querySelector('[aria-pressed=true]'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 48; } $('about').textContent = LEVELS[S.lvl].note; let lead = '', extra = '';
+    $('s-map').hidden = m === 'cup' || (m === 'net' && guest); $('s-car').hidden = $('s-lvl').hidden = m === 'cup' && !!C; const ty = m === 'cup' && (!C || over(C)) ? '' : this.tyresHtml(undefined, true); $('tset').innerHTML = ty; $('tset').hidden = !ty; { const on = $('tset').querySelector('[aria-pressed=true]'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 48; } $('about').textContent = LEVELS[S.lvl].note; let lead = '', extra = '';
     if (m === 'solo') { const d = this.damage(), w = broken(d); if (w.length) lead = `<div class="lst" style="margin-top:12px"><button class="rowsel" data-do="service"><span><b>Auto jest uszkodzone</b><small>${w.map((k, i) => (i ? PARTS[k].name.toLowerCase() : PARTS[k].name)).join(', ')}</small></span><span>Serwis</span></button></div>`; lead = `<div class="lst" style="margin-top:12px"><button class="rowsel" data-do="jobs"><span><b>Zlecenia klientów</b><small>${this.esc(this.orders().brief())}</small></span><span>${RANKS[rankOf(db.jobs.rep)].name}</span></button><button class="rowsel" data-do="junk"><span><b>Złomowisko</b><small>${this.junk().brief()}</small></span><span>${this.junk().tally()}</span></button></div>` + lead; }
     if (m === 'cup') lead = C ? this.cupHtml(C) : `<h2>Puchar</h2><div class="lst">${Object.values(CUPS).map((c) => `<button class="rowsel" data-cup="${c.id}" aria-pressed="${S.pick === c.id}"><span><b>${c.name}</b><small>${c.note}</small></span><span>${c.maps.length} ${plural(c.maps.length, 'odcinek', 'odcinki', 'odcinków')}<br>ok. ${about(...c.maps)}\u00a0min</span></button>`).join('')}</div><p style="margin-top:12px">Liczy się suma czasów. Uszkodzenia zostają, a między odcinkami masz ${SERVICE_MIN} minut serwisu.</p>`;
     if (m === 'net') { lead = live ? this.lobbyHtml() : this.doorHtml(); const room = MAX - Math.max(1, live ? this.net.players().length : 1); if (!guest) extra = `<h2>Boty</h2><div class="seg" style="grid-template-columns:repeat(${room + 1},1fr)">${Array.from({ length: room + 1 }, (_, i) => `<button data-bots="${i}" aria-pressed="${Math.min(S.bots, room) === i}">${i || 'Brak'}</button>`).join('')}</div>`; }
@@ -69,8 +69,8 @@ export class Modes {
 
   // ---------- opony przed startem: gra mówi, jaka jest droga, komplet wybiera gracz ----------
   racer() { const id = this.S.mode === 'cup' && this.cup ? this.cup.car : this.S.car; return this.db.projects.find((p) => p.id === id); }
-  tyresHtml(map = this.want()) {
-    const p = this.racer(); if (!p) return ''; const { esc } = this, L = sets(this.db, p, this.S.free), row = (id) => `<button data-tyre="${id}" aria-pressed="${p.tyre === id}"><b>${esc(this.tyreName(id))}</b><small>${traits(TYRES[id])}</small></button>`;
+  tyresHtml(map = this.want(), brief = false) {
+    const p = this.racer(); if (!p) return ''; const { esc } = this, L = sets(this.db, p, this.S.free), row = (id) => `<button data-tyre="${id}" title="${traits(TYRES[id])}" aria-pressed="${p.tyre === id}"><b>${esc(this.tyreName(id))}</b><small>${traits(TYRES[id], brief)}</small></button>`;
     return `<div class="tyh"><h2>${MAPS[map].name}: ${road(map)}</h2>${this.S.free ? '' : '<button data-do="tyres">Kup opony</button>'}</div>${p.out.includes('tyre') ? '<p>Koła są zdjęte. Załóż je w warsztacie.</p>' : `<div class="pick tyres">${L.map(row).join('')}</div>`}${isClient(p) && L.length > 1 ? '<p>To auto klienta: założony komplet odjedzie razem z nim.</p>' : ''}`;
   }
   tyreName(id) { return this.db.names['tyre:' + id] || TYRES[id].name; }
@@ -78,9 +78,9 @@ export class Modes {
     const p = this.racer(), q = p && change(this.db, p.id, id, this.S.free); if (q) { this.S.car = q.id; this.keep(); if (!this.g.loading && this.g.car) { this.g.setCar(q); this.g.wear(this.before()); } else this.g.build = q; this.snd.unlock(); this.snd.tone(390, 0.07, 0.12, 'triangle'); this.snd.tone(585, 0.14, 0.12, 'triangle', undefined, 0.06); this.menu(); if (card) this.sheet(); }
     (card ? $('card') : $('tset')).querySelector(`[data-tyre="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
-  // „Następny” rusza od razu, więc gdy śnieg zmienia się w szuter albo odwrotnie, a jest z czego wybierać, gra najpierw pyta o opony
+  // „Następny” rusza od razu, więc gdy zmienia się rodzaj drogi, a jest z czego wybierać, gra najpierw pyta o opony
   ask(from, map) {
-    const p = this.racer(); if (snowy(from) === snowy(map) || !p || p.out.includes('tyre') || sets(this.db, p, this.S.free).length < 2) return false;
+    const p = this.racer(); if (kindOf(from) === kindOf(map) || !p || p.out.includes('tyre') || sets(this.db, p, this.S.free).length < 2) return false;
     this.sheet = () => { this.panel(`<h2>Inna droga, jakie opony?</h2>${this.tyresHtml(map)}<div class="btns" style="margin-top:16px"><button data-do="ride">Jedź</button><button data-a="close">Menu</button></div>`); $('card').querySelector('[data-do=ride]').focus({ preventScroll: true }); }; this.sheet(); return true;
   }
 

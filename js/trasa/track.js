@@ -70,7 +70,7 @@ export function buildTrack(map) {
   for (let q = 0; q < n; q++) { minX = Math.min(minX, x[q]); maxX = Math.max(maxX, x[q]); minZ = Math.min(minZ, z[q]); maxZ = Math.max(maxZ, z[q]); }
   minX -= PAD; maxX += PAD; minZ -= PAD; maxZ += PAD;
 
-  const T = { map, n, length: (n - 1) * DS, x, y, z, h, k, w, bk, surf, nx, nz, jumps, minX, maxX, minZ, maxZ, winter: map.season === 'winter', desert: map.season === 'desert' };
+  const T = { map, n, length: (n - 1) * DS, x, y, z, h, k, w, bk, surf, nx, nz, jumps, minX, maxX, minZ, maxZ, winter: map.season === 'winter', desert: map.season === 'desert', wet: map.cond === 'rain' };
 
   // --- siatka najbliższej próbki (4 m) ---
   const IC = 4, iw = Math.ceil((maxX - minX) / IC) + 1, ih = Math.ceil((maxZ - minZ) / IC) + 1;

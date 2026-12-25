@@ -105,11 +105,14 @@ export const BRAKES = {
   b2: { name: 'Zaciski 4-tłoczkowe', lim: 1, pen: 0.01, k: 1.16, mass: 32, size: 1.2, cost: 4800, note: 'Bardzo krótka droga hamowania' },
   b3: { name: 'Zaciski 6-tłoczkowe', lim: 1.03, pen: 0, k: 1.24, mass: 35, size: 1.3, cost: 8600, note: 'Najkrótsza droga hamowania' },
 };
+// sum: suchy szuter, mud: szuter po deszczu, sand: pustynia, snow i ice: zima. Uniwersalne mają wszędzie 1, bo od nich liczą się czasy odniesienia.
 export const TYRES = {
-  t0: { name: 'Uniwersalne', sum: 1, snow: 1, ice: 1, mass: 36, cost: 600, note: 'Równe na szutrze i śniegu' },
-  t1: { name: 'Szutrowe', sum: 1.045, snow: 0.96, ice: 0.94, mass: 38, cost: 1600, note: 'Bory: +4,5% przyczepności, Przełęcz: −4%' },
-  t2: { name: 'Zimowe z kolcami', sum: 0.94, snow: 1.055, ice: 1.22, mass: 39, cost: 1900, note: 'Przełęcz: +5,5%, lód +22%, Bory: −6%' },
-  t3: { name: 'Szutrowe miękkie', sum: 1.075, snow: 0.93, ice: 0.9, mass: 40, cost: 3600, note: 'Bory: +7,5% przyczepności, Przełęcz: −7%' },
+  t0: { name: 'Uniwersalne', sum: 1, mud: 1, sand: 1, snow: 1, ice: 1, mass: 36, cost: 600, note: 'Równe na każdej drodze' },
+  t1: { name: 'Szutrowe', sum: 1.045, mud: 0.985, sand: 0.985, snow: 0.96, ice: 0.94, mass: 38, cost: 1600, note: 'Suchy szuter +4,5%, w błocie i piasku trochę słabsze' },
+  t2: { name: 'Zimowe z kolcami', sum: 0.94, mud: 0.97, sand: 0.93, snow: 1.055, ice: 1.22, mass: 39, cost: 1900, note: 'Śnieg +5,5%, lód +22%, suchy szuter −6%' },
+  t3: { name: 'Szutrowe miękkie', sum: 1.075, mud: 0.95, sand: 0.96, snow: 0.93, ice: 0.9, mass: 40, cost: 3600, note: 'Suchy szuter +7,5%, błoto −5%, śnieg −7%' },
+  t4: { name: 'Błotne', sum: 0.96, mud: 1.065, sand: 0.95, snow: 0.985, ice: 0.93, mass: 41, cost: 2600, note: 'Wysokie klocki wyrzucają błoto: +6,5%, suchy szuter −4%' },
+  t5: { name: 'Pustynne', sum: 0.965, mud: 0.94, sand: 1.065, snow: 0.96, ice: 0.92, mass: 42, cost: 2600, note: 'Szerokie, nie zapadają się w piasku: +6,5%, błoto −6%' },
 };
 export const LIGHTS = {
   l0: { name: 'Pełne wnętrze', mass: 0, cost: 500, note: 'Fotele, wygłuszenie i tapicerka' },
@@ -161,15 +164,15 @@ export const OWN = {
     make([n, a, c, s]) { const r = Array.from({ length: n }, (_, i) => +((a / 100) ** (1 - i / (n - 1) * (1 + 0.12 * (1 - i / (n - 1))))).toFixed(3)); r[n - 1] = 1; return { name: `${n}-biegowa własna`, r, shift: [0.27, 0.13, 0.06][s], cap: c * 100, mass: Math.round(26 + n * 2 + c * 2.2), cost: price(700 + n * 250 + c * 260 + s * 2300), note: `Zmiana ${T3([0.27, 0.13, 0.06][s])} s` }; } },
   exh: { name: 'Wydech', f: [['Średnica rury', [45, 90, 1], (v) => v + ' mm'], ['Tłumiki', [0, 2, 1]], ['Materiał', [0, 2, 1], (v) => ['stal', 'stal nierdzewna', 'tytan'][v]]],
     make([d, m, t]) { const e = (d - 45) / 45, k = 1 + 0.095 * Math.min(1, e * 1.35) - Math.max(0, e - 0.75) * 0.08 - m * 0.012; return { name: `Wydech ${d} mm własny`, lvl: Math.max(0, Math.min(4, Math.round(1.2 + e * 2.4 - m * 1.2))), k: +k.toFixed(3), lag: +(1 - e * 0.28).toFixed(2), mass: Math.round((9 + e * 8 + m * 5) * [1.1, 0.9, 0.55][t]), cost: price(500 + e * 1200 + m * 250 + [0, 900, 3400][t]), note: `${k >= 1 ? '+' : '−'}${T3((Math.abs(k - 1) * 100).toFixed(1))}% momentu${e > 0.75 ? ', tak gruba rura gubi dół' : ''}` }; } },
-  tyre: { name: 'Opony', f: [['Mieszanka', [-5, 5, 1], (v) => (v < 0 ? `śnieg ${-v}` : v > 0 ? `szuter ${v}` : 'równa')], ['Kolce', [0, 3, 1], (v) => ['brak', 'krótkie', 'średnie', 'długie'][v]]],
-    make([b, k]) { const e = b / 5, sum = 1 + e * 0.07 - k * 0.022, snow = 1 - e * 0.06 + k * 0.008, ice = 1 - e * 0.05 + k * 0.08, p = (v) => (v >= 1 ? '+' : '−') + Math.abs((v - 1) * 100).toFixed(0) + '%'; return { name: 'Opony własne', sum: +sum.toFixed(3), snow: +snow.toFixed(3), ice: +ice.toFixed(3), mass: 37 + k, cost: price(900 + Math.abs(b) * 450 + k * 500), note: `Szuter ${p(sum)}, śnieg ${p(snow)}, lód ${p(ice)}` }; } },
+  tyre: { name: 'Opony', f: [['Mieszanka', [-5, 5, 1], (v) => (v < 0 ? `śnieg ${-v}` : v > 0 ? `szuter ${v}` : 'równa')], ['Kolce', [0, 3, 1], (v) => ['brak', 'krótkie', 'średnie', 'długie'][v]], ['Bieżnik', [-3, 3, 1], (v) => (v < 0 ? `na piasek ${-v}` : v > 0 ? `na błoto ${v}` : 'zwykły')]], pad: 2,
+    make([b, k, r = 0]) { const e = b / 5, z = Math.abs(r) / 3, w = Math.abs(e), sum = 1 + e * 0.07 - k * 0.022 - z * 0.03, snow = 1 - e * 0.06 + k * 0.008 - z * 0.025, ice = 1 - e * 0.05 + k * 0.08 - z * 0.04, mud = 1 + r / 3 * 0.07 - w * 0.045 - k * 0.008, sand = 1 - r / 3 * 0.07 - w * 0.04 - k * 0.02, p = (v) => (v >= 1 ? '+' : '−') + Math.abs((v - 1) * 100).toFixed(0) + '%'; return { name: 'Opony własne', sum: +sum.toFixed(3), mud: +mud.toFixed(3), sand: +sand.toFixed(3), snow: +snow.toFixed(3), ice: +ice.toFixed(3), mass: 37 + k + Math.round(z * 3), cost: price(900 + Math.abs(b) * 450 + k * 500 + Math.abs(r) * 600), note: `Szuter ${p(sum)}, błoto ${p(mud)}, piasek ${p(sand)}, śnieg ${p(snow)}, lód ${p(ice)}` }; } },
   kit: { name: 'Pakiet nadwozia', f: [['Docisk', [0, 16, 1], (v) => Math.round(v * 100 * 1.6 / 9.81) + ' kg przy 144 km/h'], ['Poszerzenie', [0, 10, 1], (v) => v + ' cm']],
     make([a, w]) { const n = Math.max(1, Math.min(3, Math.round(a / 5 + w / 8))); return { name: 'Pakiet własny', aero: a / 10, cd: +(0.004 + a / 10 * 0.062 + w * 0.0022).toFixed(3), tw: w / 100, mass: Math.round(5 + a * 0.8 + w * 0.9), cost: price(900 + a * 480 + w * 260), tier: n, note: `Docisk ${Math.round(a * 16)} N/(10 m/s)², szerszy o ${w} cm` }; } },
 };
 const made = new Map();
 // opis własnej części z identyfikatora albo null
 export function own(kind, id) {
-  const O = OWN[kind]; if (!O || typeof id !== 'string' || id.length > 40 || !/^x(_-?\d{1,3})+$/.test(id)) return null; const v = id.slice(2).split('_').map(Number); if (v.length !== O.f.length) return null;
+  const O = OWN[kind]; if (!O || typeof id !== 'string' || id.length > 40 || !/^x(_-?\d{1,3})+$/.test(id)) return null; const v = id.slice(2).split('_').map(Number); if (v.length === O.pad) v.push(0); if (v.length !== O.f.length) return null; // opony sprzed 1.20 nie mają bieżnika w identyfikatorze
   for (let i = 0; i < v.length; i++) { const R = O.f[i][1]; if (range(O.f[i]) ? v[i] < R[0] || v[i] > R[1] || (v[i] - R[0]) % R[2] : !R.includes(v[i])) return null; } return { ...O.make(v), own: v };
 }
 // pole ciągłe [od, do, krok] ma funkcję opisu albo krok 1; lista wyboru to dowolne inne tablice
@@ -243,7 +246,7 @@ export function buildSpec(p) {
   const m = Math.round(b.body + E.mass + T.mass + X.mass + U.mass + D.mass + Q.mass + Eh.mass + In.mass + Br.mass + Ty.mass + Co.mass + Cl.mass + Df.mass - EXTRA_MASS + LIGHTS[p.light].mass + Kt.mass), red = E.red + STAGES[p.stage].red + Cu.red, s = p.stiff / 100, ride = p.ride / 1000, top = p.top / 3.6;
   // cięższy silnik przesuwa środek masy do przodu
   const cg = clamp(b.cg + (E.mass + Q.mass - ENGINES[b.stock.engine].mass) / m * 0.45, 0.46, 0.56);
-  const spec = { id: b.id, base: b.id, swh: p.swh, trim: p.trim, name: p.name, m, wb: b.wb, cg, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
+  const spec = { id: b.id, base: b.id, swh: p.swh, trim: p.trim, name: p.name, m, wb: b.wb, cg, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
     idle: E.idle, redline: red, cyl: E.cyl, snd: E.snd, vg: X.r.map((r) => r * top), shiftT: X.shift * Cl.k, cap: X.cap, boost: p.boost, turbo: p.turbo, lag: T.lag * Eh.lag, hold: Cu.lag || 0, pops: !!Cu.pops, intake: In.hi, gbx: X.shift < 0.2 ? 1 : 0, psc: p.psc, sc: Q.type || null, exh: Eh.lvl, press: +(p.boost + p.psc).toFixed(2), front: p.drive === 'awd' ? p.split / 100 : 0,
     torque: (rpm) => naTorque(p.engine, p.stage, rpm) * Eh.k * Cu.k * Co.k * (In.k + In.hi * clamp(rpm / red, 0, 1) ** 2) * (1 - Q.loss * clamp(rpm / red, 0, 1)), scp: (rn) => p.psc * scAt(p.sc, rn), spool: (rn) => spoolAt(p.turbo, rn),
     inertia: [m * 1.59, m * 1.70, m * 0.5], k: m * 26 * s, pre: m * G / 4 * (1 - s), c: m * 2.72 * U.c * Math.sqrt(s), travel: U.travel + ride * 0.8, rollArm: 0.42 * U.roll * (1 + ride * 3), clear: clamp(1 - ride * 9, 0.6, 1.35), liveries: b.liveries };
