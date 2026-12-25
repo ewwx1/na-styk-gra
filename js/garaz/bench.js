@@ -25,7 +25,7 @@ export class Bench {
   }
   // chwyt śruby kluczem, który gracz ma w ręce
   grab(i) {
-    const t = this.G.fr?.[i]; if (!t || this.G.mv) return; this.s.sel = t.kind; if (t.size !== this.s.wr) { const b = $('bolts').children[i]; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); this.tip = `Klucz ${this.s.wr} nie pasuje, tu wchodzi ${t.size}`; this.hint(); this.s.snd.tone(150, 0.12, 0.2, 'square', 110); this.paint(); return; }
+    const t = this.G.fr?.[i]; if (!t || this.G.mv) return; this.s.sel = t.kind; if (t.size !== this.s.wr) { const b = $('bolts').children[i]; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); this.tip = `Klucz ${this.s.wr} nie pasuje, tu wchodzi ${t.size}`; this.hint(); this.s.tools.play('slip', 0.6); this.paint(); return; }
     this.t = t; this.drag ||= { u: !!t.u }; this.over = i; this.paint();
   }
   drop() { this.drag = null; this.over = -1; if (this.t) { this.G.letgo(this.t); this.t = null; this.s.tools.stop(); } }
@@ -35,15 +35,15 @@ export class Bench {
     if (n === L.length) this.tip = `${SLOT[t.kind]}: wszystkie śruby wyjęte, można wyjmować`; if (!n && was) { this.s.db.done.bench = 1; this.s.db.done[t.kind] = 1; this.s.keep(); const l = lacks(this.s.p), u = loose(this.s.p), st = this.s.stat(this.s.p); this.s.toast(l ? `Siedzi. Brakuje jeszcze: ${l}` : u ? `Siedzi. Dokręć jeszcze: ${u}` : `Wszystko siedzi: ${st.hp} KM, ${st.nm} Nm`, 'good', 2200); }
     this.s.draw();
   }
-  take(k) { const s = this.s, L = this.of(k); if (this.G.mv || !L.length || L.some((t) => !t.u) || blocked(s.p, k)) return; s.tools.play('part', 0.7); this.G.move(k, 1, () => this.swap(k, s.without(s.p, k), `${SLOT[k]}: na półce w magazynie`)); }
+  take(k) { const s = this.s, L = this.of(k); if (this.G.mv || !L.length || L.some((t) => !t.u) || blocked(s.p, k)) return; s.tools.part(k, 'off', s.p[k]); this.G.move(k, 1, () => this.swap(k, s.without(s.p, k), `${SLOT[k]}: na półce w magazynie`)); }
   put(key) {
-    const s = this.s, [k, id, st] = key.split(':'); if (this.G.mv || !(s.db.inv[key] > 0)) return; const no = blocked({ ...s.p, out: [...s.p.out, k] }, k); if (no) { this.tip = no; return this.hint(); } const q = s.with(s.p, k, id, k === 'engine' ? +st : undefined); this.swap(k, { ...q, free: [...q.free.filter((v) => v !== k), k] }, ''); this.tip = `${SLOT[k]} na miejscu, wkręć: ${screws(this.of(k).length)}`; this.hint(); s.tools.play('part', 0.5); this.G.move(k, -1, () => s.tools.play('seat', 0.9, 0.8));
+    const s = this.s, [k, id, st] = key.split(':'); if (this.G.mv || !(s.db.inv[key] > 0)) return; const no = blocked({ ...s.p, out: [...s.p.out, k] }, k); if (no) { this.tip = no; return this.hint(); } const q = s.with(s.p, k, id, k === 'engine' ? +st : undefined); this.swap(k, { ...q, free: [...q.free.filter((v) => v !== k), k] }, ''); this.tip = `${SLOT[k]} na miejscu, wkręć: ${screws(this.of(k).length)}`; this.hint(); s.tools.part(k, 'grab', id); this.G.move(k, -1, () => s.tools.part(k, 'on', id));
   }
-  swap(k, next, msg) { const s = this.s, old = s.p; s.settle(old, next); s.p = next; s.sel = msg ? null : k; s.keep(); this.G.setCar(s.p); this.G.fr = null; if (msg) { this.tip = msg; s.tools.play('drop', 0.3); } s.draw(); }
+  swap(k, next, msg) { const s = this.s, old = s.p; s.settle(old, next); s.p = next; s.sel = msg ? null : k; s.keep(); this.G.setCar(s.p); this.G.fr = null; if (msg) { this.tip = msg; s.tools.play('drawer', 0.5); } s.draw(); }
   // skok do stanowiska, na którym siedzi dana część
   go(zone, side) { this.drop(); this.tip = ''; this.G.fr = null; this.s.sel = null; this.G.at(zone, side); this.s.draw(); }
-  gun() { const s = this.s, c = s.S.free ? 0 : GUN; if (s.db.gun || c > s.db.money) return; s.db.money -= c; s.db.gun = 1; s.keep(); s.tools.play('part', 0.6); s.draw(); s.toast('Klucz udarowy w ręce: śruby idą trzy razy szybciej', 'good', 2200); }
-  start() { if (lacks(this.s.p) || this.s.p.free.length) return; this.G.rev = 2.6; this.s.snd.engine(this.G.spec); }
+  gun() { const s = this.s, c = s.S.free ? 0 : GUN; if (s.db.gun || c > s.db.money) return; s.db.money -= c; s.db.gun = 1; s.keep(); s.tools.pay(); for (let i = 0; i < 6; i++) s.tools.play('gun', 0.35, 1, 0.2 + i * 0.05); s.draw(); s.toast('Klucz udarowy w ręce: śruby idą trzy razy szybciej', 'good', 2200); }
+  start() { if (lacks(this.s.p) || this.s.p.free.length) return; this.s.fire(); }
 
   tab(p) {
     const s = this.s, zone = this.G.zone, cap = capOf(p), sum = p.boost + p.psc, why = lacks(p), u = loose(p), lead = why ? `Brakuje: ${why}.` : u ? `Do dokręcenia: ${u}.` : zone === 'bay' && p.turbo !== 'none' && p.sc !== 'none' ? `Turbo ${pl(p.boost, 2)} bar i kompresor ${pl(p.psc, 2)} bar pracują razem.` : 'Wszystko siedzi.', mech = !!s.db.done.bench, fr = this.G.fr || ZONES[zone].flatMap((k) => (blocked(p, k) ? [] : this.G.rig(k).map((t) => ({ ...t, u: p.free.includes(k) ? 1 : 0 }))));
@@ -65,7 +65,7 @@ export class Bench {
   frame(dt) {
     const G = this.G, F = G.fr; if (!this.on || !F) return; const vis = G.ready;
     if (!this.t && this.drag && this.over >= 0) { const t = F[this.over]; if (t && t.size === this.s.wr && !!t.u === this.drag.u && vis) this.grab(this.over); } // klucz przeciągnięty na następną śrubę
-    if (this.t) { const t = this.t; this.s.tools.turn(t); if (G.spin(t, dt, this.s.db.gun ? 3 : 1)) { this.t = null; this.s.tools.end({ ...t, off: !!t.u }, false); this.turned(t); if (!G.fr) return; } }
+    if (this.t) { const t = this.t; const id = this.s.p[t.kind], gun = !!this.s.db.gun; this.s.tools.turn(t, gun, t.kind, id); if (G.spin(t, dt, gun ? 3 : 1)) { this.t = null; this.s.tools.end({ ...t, off: !!t.u }, false, t.kind, id, gun); this.turned(t); if (!G.fr) return; } }
     const Q = F.map((t) => { const [x, y, ok] = G.screen(t); return { x, y, on: ok && vis && (!t.side || t.side === G.side) }; }), D = 38; for (let n = 0; n < 6; n++) for (let i = 0; i < Q.length; i++) for (let j = i + 1; j < Q.length; j++) { const a = Q[i], b = Q[j]; let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy); if (d >= D) continue; if (d < 1) { dx = 1; dy = 0; d = 1; } const m = (D - d) / 2 / d; a.x -= dx * m; a.y -= dy * m; b.x += dx * m; b.y += dy * m; }
     const B = $('bolts').children; Q.forEach((q, i) => { const b = B[i]; if (!b) return; b.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px) translate(-50%,-50%)`; b.style.visibility = q.on ? '' : 'hidden'; b.querySelector('.pr').style.strokeDashoffset = 100 - F[i].k * 100; });
   }

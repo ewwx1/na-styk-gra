@@ -8,6 +8,7 @@ import { about, CUPS, DRIVERS, LATE, SERVICE_MIN, finishStage, left, newCup, ove
 import { Net, cleanCode, newCode } from './net.js';
 import { RANKS, isClient, rankOf } from './jobs.js';
 import { MAX, Rivals } from './rivals.js';
+import { HURT } from '../dzwiek/tools.js';
 
 const $ = (i) => document.getElementById(i), FRAIL = { easy: 0.6, normal: 1, hard: 1.3 }, BOT = { easy: 0.68, normal: 0.8, hard: 0.95 };
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -75,7 +76,7 @@ export class Modes {
   }
   tyreName(id) { return this.db.names['tyre:' + id] || TYRES[id].name; }
   tyre(id, card) {
-    const p = this.racer(), q = p && change(this.db, p.id, id, this.S.free); if (q) { this.S.car = q.id; this.keep(); if (!this.g.loading && this.g.car) { this.g.setCar(q); this.g.wear(this.before()); } else this.g.build = q; this.snd.unlock(); this.snd.tone(390, 0.07, 0.12, 'triangle'); this.snd.tone(585, 0.14, 0.12, 'triangle', undefined, 0.06); this.menu(); if (card) this.sheet(); }
+    const p = this.racer(), q = p && change(this.db, p.id, id, this.S.free); if (q) { this.S.car = q.id; this.keep(); if (!this.g.loading && this.g.car) { this.g.setCar(q); this.g.wear(this.before()); } else this.g.build = q; this.snd.unlock(); const T = this.tools(); T.prepare().then(() => T.crew('tyre', id)); this.menu(); if (card) this.sheet(); }
     (card ? $('card') : $('tset')).querySelector(`[data-tyre="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
   // „Następny” rusza od razu, więc gdy zmienia się rodzaj drogi, a jest z czego wybierać, gra najpierw pyta o opony
@@ -86,18 +87,20 @@ export class Modes {
 
   // ---------- uszkodzenia i serwis ----------
   service() {
+    this.snd.unlock(); this.tools().prepare();
     const C = this.S.mode === 'cup' && this.cup && this.cup.open ? this.cup : null, d = C ? C.dmg : this.damage(), list = broken(d), all = list.reduce((a, k) => a + price(d, k), 0), free = this.S.free, m = C ? left(C) : 0, cash = this.cash;
     const row = (k) => `<div><span><b>${PARTS[k].name}</b><small>${PARTS[k].bad}</small><i style="--v:${Math.round(d[k] * 100)}%;--c:var(--${d[k] > 0.5 ? 'bad' : 'warn'})"></i></span><button class="b2" data-fix="${k}"${!C && !free && price(d, k) > this.db.money ? ' disabled' : ''}>${C ? minutes(d, k) + ' min' : free ? 'Napraw' : cash(price(d, k))}</button></div>`;
     this.panel(`<h2>Serwis</h2>${C ? `<div class="clk${m < 0 ? ' late' : ''}"><b>${m < 0 ? '+' + -m : m} min</b><span>${m < 0 ? `spóźnienia, kara ${C.late} s` : 'zostało do wyjazdu'}</span></div><p>Nie musisz naprawiać wszystkiego. Każda minuta po czasie to ${LATE} s kary.</p>` : `<p>${free ? 'Części są za darmo.' : 'Masz ' + cash(this.db.money) + '.'}</p>`}${list.length ? `<div class="srv">${list.map(row).join('')}</div>` : '<p>Auto jest sprawne.</p>'}${C ? `<div class="tysrv">${this.tyresHtml()}</div>` : ''}<div class="btns main">${C ? `<button data-do="ready">Jedź: ${MAPS[CUPS[C.id].maps[C.i]].name}</button><button data-a="close">Wróć</button>` : `${list.length > 1 && (free || all <= this.db.money) ? `<button data-fix="all">Napraw wszystko${free ? '' : ', ' + cash(all)}</button>` : ''}<button data-a="close">Gotowe</button>${worst(d) > PATCH && !free ? `<button data-do="patch">Prowizorka za darmo</button>` : ''}`}</div>`); this.sheet = () => this.service(); if (C && !list.length) $('card').querySelector('[data-do=ready]').focus({ preventScroll: true });
   }
-  mend(k) { const C = this.S.mode === 'cup' && this.cup?.open ? this.cup : null; if (C) { repair(C, k); this.done(); } else this.heal(k); this.service(); }
+  mend(k) { const C = this.S.mode === 'cup' && this.cup?.open ? this.cup : null; if (C) { repair(C, k); this.done(k); } else this.heal(k); this.service(); }
   // naprawa poza pucharem: jedna część, wszystko („all”) albo darmowa prowizorka („patch”); woła ją też garaż
   heal(k) {
     const d = this.damage(); if (k === 'patch') { for (const q of broken(d)) fix(d, q, PATCH); } else for (const q of k === 'all' ? broken(d) : [k]) { const c = this.S.free ? 0 : price(d, q); if (c > this.db.money) break; this.db.money -= c; fix(d, q); }
-    this.done();
+    this.done(k);
   }
-  done() {
-    this.snd.unlock(); this.snd.tone(520, 0.08, 0.12, 'triangle'); this.snd.tone(780, 0.16, 0.12, 'triangle', undefined, 0.07); this.keep(); this.menu();
+  // słychać, co mechanicy robią: prowizorka to klepanie i dokręcanie, naprawa to klucz udarowy i ta część
+  done(k) {
+    this.snd.unlock(); const T = this.tools(); T.prepare().then(() => { if (k === 'patch') { T.play('scrap', 0.5); T.play('creak', 0.5, 1, 0.3); T.play('seat', 0.6, 1, 0.5); } else T.crew(HURT[k] || 'kit'); }); this.keep(); this.menu();
   }
   // stan auta na starcie i zapis po mecie
   before() { const cup = this.S.mode === 'cup' && this.cup && !over(this.cup) ? this.cup : null; return cup ? cup.dmg : this.damage(); }
@@ -128,7 +131,7 @@ export class Modes {
   gone(id) { for (const r of [...this.g.rivals.all]) if (r.id === id || r.id.startsWith(id + '/')) { this.g.rivals.drop(r.id); if (this.ui() === 'race') this.toast(`${r.name} znika z trasy`, '', 1800); } }
   state(id, d) {
     if (!this.g.duel || !this.live) return; const t = performance.now(), R = this.g.rivals; if (d.c && typeof d.c === 'object' && Number.isFinite(d.t)) for (const [k, a] of Object.entries(d.c).slice(0, MAX)) if (k === id || (k.startsWith(id + '/') && id === this.net.boss?.id)) R.net(k, a, d.t, t);
-    if (Array.isArray(d.x)) for (const h of d.x.slice(0, 8)) if (h && h.i > (this.seen[id] || 0)) { this.seen[id] = h.i; if (R.receive(h, this.g.car, t) && h.to === R.me) this.snd.impact('rock', 0.5); }
+    if (Array.isArray(d.x)) for (const h of d.x.slice(0, 8)) if (h && h.i > (this.seen[id] || 0)) { this.seen[id] = h.i; if (R.receive(h, this.g.car, t) && h.to === R.me) this.snd.impact('car', 0.5, this.g.car.dmg); }
   }
   // wołane co klatkę: 20 razy na sekundę rozsyła własne auto i boty
   frame(now) {

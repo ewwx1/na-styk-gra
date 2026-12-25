@@ -1,7 +1,7 @@
 // Katalog części i składanie auta: projekt (co jest zamontowane) -> dane fizyki. Bez grafiki, działa też w Node.
 // Moce i momenty silników odpowiadają seryjnym jednostkom z epoki. Masy, turbiny i koszty są przybliżone i dobrane pod grę.
 import { clamp } from '../noise.js';
-import { RARE, worn } from './used.js';
+import { RARE, stateOf, worn } from './used.js';
 import { makeCar, placeCar, stepCar, STEP } from './physics.js';
 
 const G = 9.81, RPM = Math.PI / 30;
@@ -249,6 +249,7 @@ export function buildSpec(p) {
   const spec = { id: b.id, base: b.id, swh: p.swh, trim: p.trim, name: p.name, m, wb: b.wb, cg, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
     idle: E.idle, redline: red, cyl: E.cyl, snd: E.snd, vg: X.r.map((r) => r * top), shiftT: X.shift * Cl.k, cap: X.cap, boost: p.boost, turbo: p.turbo, lag: T.lag * Eh.lag, hold: Cu.lag || 0, pops: !!Cu.pops, intake: In.hi, gbx: X.shift < 0.2 ? 1 : 0, psc: p.psc, sc: Q.type || null, exh: Eh.lvl, press: +(p.boost + p.psc).toFixed(2), front: p.drive === 'awd' ? p.split / 100 : 0,
     torque: (rpm) => naTorque(p.engine, p.stage, rpm) * Eh.k * Cu.k * Co.k * (In.k + In.hi * clamp(rpm / red, 0, 1) ** 2) * (1 - Q.loss * clamp(rpm / red, 0, 1)), scp: (rn) => p.psc * scAt(p.sc, rn), spool: (rn) => spoolAt(p.turbo, rn),
+    worn: Object.fromEntries(['engine', 'gearbox', 'susp'].map((k) => [k, 1 - stateOf(p[k])[0] / 100])),   // zużycie części ze złomowiska, tylko dla dźwięku
     inertia: [m * 1.59, m * 1.70, m * 0.5], k: m * 26 * s, pre: m * G / 4 * (1 - s), c: m * 2.72 * U.c * Math.sqrt(s), travel: U.travel + ride * 0.8, rollArm: 0.42 * U.roll * (1 + ride * 3), clear: clamp(1 - ride * 9, 0.6, 1.35), liveries: b.liveries };
   return spec;
 }

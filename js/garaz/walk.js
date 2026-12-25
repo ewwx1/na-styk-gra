@@ -46,9 +46,9 @@ export class Walk {
     if (!best && this.z < HALL.z0 + 1.9 && Math.abs(this.x) < 2.1 && fz < -0.4) best = { gate: true }; return best;
   }
   act(a) {
-    const t = this.t; if (!t || this.next) return; if (a === 'hood' && t.lift) { this.G.hoodT = this.G.hoodT ? 0 : 1; this.tools.play('part', 0.45); this.label(); } if (a !== 'use') return;
-    if (t.wrench) { this.grab(t.wrench); this.tools.play('tick', 0.5, 0.8); this.shown = ''; return this.label(); }
-    if (t.gate) return this.go(() => this.drive()); if (t.store) return this.tune('store'); if (t.lift) { const at = this.place(t); return this.tune(at ? 'bench' : undefined, at, t.side || 1); } const p = t.car; this.go(() => { this.parked = this.parked.map((id) => (id === p.id ? this.current().id : id)); this.choose(p.id); this.park(); this.x = 2.6; this.z = 3.2; this.yaw = -2.45; this.pitch = -0.1; this.tools.play('seat', 0.7); });
+    const t = this.t; if (!t || this.next) return; if (a === 'hood' && t.lift) { this.G.hoodT = this.G.hoodT ? 0 : 1; this.label(); } if (a !== 'use') return;
+    if (t.wrench) { this.grab(t.wrench); this.shown = ''; return this.label(); }
+    if (t.gate) { this.tools.play('gate', 0.6); return this.go(() => this.drive()); } if (t.store) return this.tune('store'); if (t.lift) { const at = this.place(t); return this.tune(at ? 'bench' : undefined, at, t.side || 1); } const p = t.car; this.go(() => { this.parked = this.parked.map((id) => (id === p.id ? this.current().id : id)); this.choose(p.id); this.park(); this.x = 2.6; this.z = 3.2; this.yaw = -2.45; this.pitch = -0.1; this.tools.play('rubber', 0.6); this.tools.play('lock', 0.5, 1, 0.2); });
   }
   // stanowisko, przy którym stoi gracz
   place(t) { return t.front && this.G.hoodT ? 'bay' : t.side ? 'wheels' : t.front ? '' : 'under'; }
@@ -63,7 +63,7 @@ export class Walk {
     let [mx, mz, lx, ly] = this.inp.walk(); if (this.move) { mx = clamp((this.move.x - this.move.x0) / 55, -1, 1); mz = clamp((this.move.y0 - this.move.y) / 55, -1, 1); } if (lx || ly) this.turn(lx * dt * 900, ly * dt * 700, 0.003);
     const l = Math.max(1, Math.hypot(mx, mz)), v = (this.run ? 3.7 : 2.1) / l, s = Math.sin(this.yaw), c = Math.cos(this.yaw), k = 1 - Math.exp(-dt * 11); this.vx += ((s * mz - c * mx) * v - this.vx) * k; this.vz += ((c * mz + s * mx) * v - this.vz) * k; // prawa strona to -x, gdy patrzymy w +z
     const x0 = this.x, z0 = this.z; for (let t = dt; t > 1e-6; t -= 0.03) { const h = Math.min(t, 0.03); this.x += this.vx * h; this.z += this.vz * h; this.collide(); } const w = Math.hypot(this.x - x0, this.z - z0); this.bob += w; const amp = clamp(Math.hypot(this.vx, this.vz) / 2.1, 0, 1.2);
-    if (this.bob - this.step > 0.74) { this.step = this.bob; this.tools.play('seat', 0.10 + 0.04 * amp, 0.55); }
+    if (this.bob - this.step > 0.74) { this.step = this.bob; this.tools.play('step', 0.16 + 0.16 * amp ** 2); }
     this.t = this.aim(); this.label(); const y = EYE + Math.sin(this.bob * Math.PI / 0.37) * 0.013 * amp, cp = Math.cos(this.pitch); cam.position.set(this.x, y, this.z); cam.lookAt(this.x + s * cp, y + Math.sin(this.pitch), this.z + c * cp); cam.fov = lerp(cam.fov, 62 + clamp(1.25 - cam.aspect, 0, 0.8) * 18, snap ? 1 : 1);
   }
 }

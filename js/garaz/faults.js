@@ -39,7 +39,7 @@ export class Faults {
   }
   click(q) {
     const s = this.s, G = s.G, fz = q('fz'), fw = q('fw'), fd = q('fd'), fl = q('flaw'); if (G.job) return true;
-    if (fl) { this.show(this.sel === fl ? null : fl); return true; }
+    if (fl) { s.tools.play('knob', 0.4); this.show(this.sel === fl ? null : fl); return true; }
     if (fz) { const z = zoneOf(fz); G.zone = z; s.nav('bench'); s.pick(fz); return true; }
     if (fw) { s.junk.open(`${fw}:${s.p[fw]}`, s.p.id); return true; }
     if (fd) { s.modes().heal(fd); this.sel = null; G.setCar(s.p); G.rest(); s.draw(); s.toast(fd === 'patch' ? 'Prowizorka trzyma, reszta czeka na serwis' : this.need().length ? 'Naprawione' : 'Auto jest sprawne', 'good', 1800); return true; }

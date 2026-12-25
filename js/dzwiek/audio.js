@@ -1,16 +1,16 @@
 // Dźwięk w całości syntezowany. Szyny: silnik, nawierzchnia, uderzenia, interfejs -> suma -> limiter.
 import { clamp } from '../noise.js';
-import { impactShot } from './dsp.js';
+import { bag, impactShot, pace, vary } from './dsp.js';
 import { CarAudio, SR, buildBank, buildSurfaces, hasBank, bankKey, toBuffer } from './car-audio.js';
 
 const BUS = { eng: 0.5, road: 0.75, hit: 0.62, ui: 0.6 };
 const DUCK = 0.53;                                   // -5,5 dB, gdy mówi pilot
-const SHOTS = { post: 3, tree: 3, rock: 2, land: 3, pebble: 6 };   // ile wariantów
+const SHOTS = { post: 6, tree: 6, rock: 5, land: 5, pebble: 10, metal: 6, crunch: 5, glass: 4, scrape: 5, bump: 6, clunk: 8, tin: 8, grind: 5 };   // ile wariantów
 let shots = null, shotJob = null;
-const buildShots = () => (shotJob ||= (async () => { const o = {}; for (const k in SHOTS) { o[k] = Array.from({ length: SHOTS[k] }, (_, i) => impactShot({ sr: SR, kind: k, seed: i + 1 })); await 0; } return (shots = o); })());
+const buildShots = () => (shotJob ||= (async () => { const o = {}, rest = pace(); for (const k in SHOTS) { o[k] = []; for (let i = 0; i < SHOTS[k]; i++) { o[k].push(impactShot({ sr: SR, kind: k, seed: i + 1 })); await rest(); } } return (shots = o); })());
 
 export class Sound {
-  constructor() { this.on = true; this.voice = true; this.ok = false; this.quiet = this.hidden = false; this.last = {}; }
+  constructor() { this.on = true; this.voice = true; this.ok = false; this.quiet = this.hidden = false; this.last = {}; this.pick = bag(); }
 
   // Liczy banki silników, nawierzchnie i uderzenia. Wołane podczas ładowania, bez AudioContext.
   async prepare(specs) { await buildSurfaces(); await buildShots(); for (const s of specs) if (s.idle && s.redline) await buildBank(s); this.attach(); }
@@ -26,11 +26,21 @@ export class Sound {
     const n = this.nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.6 + w * 0.4; d[i] = b * 1.4; }
     this.wind = this.noise('bandpass', 380, 0.5, this.road); this.wet = this.noise('lowpass', 900, 0.3, this.road); this.turbo = this.noise('bandpass', 5200, 9, this.eng); this.ok = true; this.attach();
   }
+  // Hala: krótki pogłos betonowych ścian na narzędziach i silniku, tylko w garażu. Odpowiedź to gasnący szum z kilkoma pierwszymi odbiciami.
+  hall(on) {
+    if (!this.ok || !on === !this.inHall) return; const c = this.c, t = c.currentTime; this.inHall = on;
+    if (!this.verb) {
+      const sr = c.sampleRate, N = Math.round(sr * 0.85), b = c.createBuffer(2, N, sr), v = this.verb = c.createConvolver(), g = this.wetG = c.createGain(); for (let h = 0; h < 2; h++) { const d = b.getChannelData(h); let lp = 0; for (let i = 0; i < N; i++) { const s = i / sr; lp += (Math.random() * 2 - 1 - lp) * (0.12 + 0.5 * Math.exp(-s / 0.09)); d[i] = s < 0.012 ? 0 : lp * Math.exp(-s / 0.17); } for (const [s, a] of [[0.013, 0.8], [0.021, 0.6], [0.034, 0.5], [0.047, 0.35]]) d[Math.round((s + h * 0.0017) * sr)] += a; }
+      v.buffer = b; g.gain.value = 0; v.connect(g).connect(this.m); this.shop = c.createGain(); this.shop.connect(this.ui); this.shop.connect(v);
+    }
+    if (on) this.eng.connect(this.verb); else this.eng.disconnect(this.verb);   // na trasie pogłos nic nie liczy
+    this.wetG.gain.setTargetAtTime(on ? 0.3 : 0, t, 0.05);
+  }
   noise(type, f, q, out) { const c = this.c, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl).connect(g).connect(out); s.start(0, Math.random() * 1.5); return { s, fl, g }; }
 
   // łączy to, co już policzone, z grafem; można wołać wielokrotnie
   attach() {
-    if (!this.ok || !shots) return; const c = this.c; this.car ||= new CarAudio(c, this.eng, this.road);
+    if (!this.ok || !shots) return; const c = this.c; this.car ||= new CarAudio(c, this.eng, this.road, (k, v, out, b) => this.shot(k, v, out, b));
     if (!this.sb) { this.sb = {}; for (const k in shots) this.sb[k] = shots[k].map((d) => toBuffer(c, d)); } if (this.spec && hasBank(this.spec)) this.car.engine(this.spec);
   }
   // Nigdy nie liczy banku w miejscu: brakujący powstaje w porcjach, a do tego czasu gra poprzedni silnik.
@@ -42,19 +52,27 @@ export class Sound {
     const th = mode === 'race' ? C.throttle : mode === 'count' ? C.revs || 0 : 0.1; this.car?.update(C, th, live);
     const bo = live && C.spec.boost ? C.boost || 0 : 0; const big = clamp(C.spec.lag || 0.6, 0.2, 1.3); S(this.turbo.g.gain, Math.min(0.5, bo * 0.42), 0.05); S(this.turbo.fl.frequency, (2100 + bo * 3400) * (1.3 - big * 0.45)); // mniejsza turbina gwiżdże wyżej
     if (bo > 0.35) this.bov = bo; else if (this.bov && live && C.throttle < 0.5) { this.hiss(this.bov, big); this.bov = 0; }
-    S(this.wind.g.gain, live ? clamp((v - 14) / 60, 0, 1) * 0.12 + (C.air ? 0.05 : 0) : 0); S(this.wet.g.gain, live && C.wet ? clamp(v / 20, 0, 1) * 0.9 : 0, 0.03);
+    S(this.wind.g.gain, live ? (clamp((v - 14) / 60, 0, 1) * (0.12 + 0.07 * (C.dmg?.body || 0)) + (C.air ? 0.05 : 0)) * (C.track.desert ? 1.5 : 1) * (0.85 + 0.3 * Math.sin(t * 0.8 + 2 * Math.sin(t * 0.31))) : 0); S(this.wet.g.gain, live && C.wet ? clamp(v / 20, 0, 1) * 0.9 : 0, 0.03);
     // kamyki o podwozie: tylko szuter, od 12 m/s, średnio najwyżej 2-3 na sekundę
-    const dt = clamp(t - (this.t0 ?? t), 0, 0.1), part = this.car?.part.gravel || 0; this.t0 = t; if (live && mode === 'race' && part && v > 12 && Math.random() < dt * part * Math.min(2.6, 0.5 + (v - 12) * 0.08 + C.slip)) this.shot('pebble', 0.1 + 0.3 * Math.random() ** 2, this.hit, 0.3);
+    const dt = clamp(t - (this.t0 ?? t), 0, 0.1), part = (this.car?.part.gravel || 0) + (this.car?.part.wet || 0) * 0.4 + (this.car?.part.sand || 0) * 0.3; this.t0 = t; if (live && mode === 'race' && part && v > 12 && Math.random() < dt * part * Math.min(2.6, 0.5 + (v - 12) * 0.08 + C.slip)) this.shot('pebble', 0.1 + 0.3 * Math.random() ** 2, this.hit, 0.3);
   }
 
   // Siła 0-1 pochodzi z fizyki. Lądowanie zgłasza się osobno dla każdego koła, więc bliskie powtórki łączą się w jedno.
-  impact(kind, f) {
+  // Mocne uderzenie składa się z kilku dźwięków: trafienie, zgniatana blacha, szkło i części, które spadają chwilę później. dmg: uszkodzenia auta, im bardziej pogięte, tym więcej brzęku.
+  impact(kind, f, dmg) {
     if (!this.ok || !this.sb) return; const t = this.c.currentTime, L = this.last[kind]; f = clamp(f, 0, 1); if (L && t - L.t < 0.15 && f < L.f * 1.3) return; this.last[kind] = { t, f };
-    this.shot(kind, { post: 0.45, tree: 1, rock: 0.95, land: 0.85 }[kind] * (0.25 + 0.75 * f), this.hit, f);
+    const hard = kind === 'car' || kind === 'tree' || kind === 'rock', H = this.hit, B = dmg?.body || 0, base = kind === 'car' ? 'metal' : kind;
+    if (hard && f < 0.14) return this.shot('scrape', 0.18 + 1.6 * f, H, 0.2);   // otarcie
+    this.shot(base, { post: 0.45, tree: 1, rock: 0.95, land: 0.85, metal: 0.9 }[base] * (0.25 + 0.75 * f), H, f);
+    const later = () => 0.12 + Math.random() * 0.55, loose = (n, v) => { for (let i = 0; i < n; i++) this.shot('tin', v * (0.3 + 0.7 * Math.random()), H, 0.4, later()); };
+    if (hard) { if (f > 0.28) this.shot('crunch', 0.95 * (f - 0.2), H, 0.25 + 0.5 * f, 0.008 + Math.random() * 0.03); if (f > 0.55 && Math.random() < 0.35 + f * 0.6) this.shot('glass', 0.18 + 0.34 * (f - 0.5), H, 0.9, 0.03 + Math.random() * 0.07); loose(Math.round(Math.max(0, f - 0.3) * 6 + B * 3 * f), 0.12 + 0.22 * f); }
+    if (kind === 'land') { if (f > 0.55 || (dmg?.susp || 0) > 0.2) this.shot('clunk', 0.25 * f + 0.45 * (dmg?.susp || 0) * f, H, 0.3, 0.02); loose(Math.round(B * 4 * f), 0.14); }
+    if (kind === 'post' && f > 0.4) this.shot('scrape', 0.25 * f, H, 0.3, 0.03);
   }
-  shot(kind, vol, out, bright) {
-    if (!this.sb) return; const c = this.c, B = this.sb[kind], s = c.createBufferSource(), l = c.createBiquadFilter(), g = c.createGain(); let i; do i = Math.floor(Math.random() * B.length); while (i === this.last['#' + kind]); this.last['#' + kind] = i;
-    s.buffer = B[i]; s.playbackRate.value = 0.95 + Math.random() * 0.1; l.type = 'lowpass'; l.frequency.value = 2500 + bright * 9000; g.gain.value = vol; s.connect(l).connect(g).connect(out); s.onended = () => g.disconnect(); s.start();
+  // jeden dźwięk: odmiana bez powtórki, inna wysokość i głośność za każdym razem
+  shot(kind, vol, out, bright, wait = 0) {
+    if (!this.sb) return; const c = this.c, B = this.sb[kind], s = c.createBufferSource(), l = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = B[this.pick(kind, B.length)]; s.playbackRate.value = vary(0.08); l.type = 'lowpass'; l.frequency.value = (2500 + bright * 9000) * vary(0.15); g.gain.value = vol * vary(0.15); s.connect(l).connect(g).connect(out); s.onended = () => g.disconnect(); s.start(wait ? c.currentTime + wait : 0);
   }
   tone(f, d, vol = 0.2, type = 'square', f2 = f, at = 0) { if (!this.ok || !this.on) return; const c = this.c, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, t + d); o.connect(g).connect(this.ui); o.start(t); o.stop(t + d + 0.02); }
   // stuknięcie w garażu

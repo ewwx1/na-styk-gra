@@ -36,8 +36,8 @@ export class Orders {
   show(id) { const s = this.s; s.S.car = id; if (this.here) s.S.mode = 'solo'; s.keep(); s.G.setCar(s.p); s.was = { id, st: s.stat(s.p) }; }
   act(a, id) {
     const s = this.s, J = this.J; if (s.G.job) return;
-    if (a === 'swap') { swap(J, id); s.keep(); return s.draw(); }
-    if (a === 'take') { const p = accept(J, s.db, id, s.S.car); if (!p) return; this.show(p.id); s.tools.play('part', 0.6); if (this.j.kind === 'fix') { this.zone(p); s.nav('bench'); s.toast('Części klienta leżą na półce. Włóż je i dokręć', 'good', 3200); } else { s.draw(); $('gbody').scrollTop = 0; } return; }
+    if (a === 'swap') { s.tools.play('drawer', 0.5); swap(J, id); s.keep(); return s.draw(); }
+    if (a === 'take') { const p = accept(J, s.db, id, s.S.car); if (!p) return; this.show(p.id); s.tools.play('gate', 0.5); s.tools.play('lock', 0.6, 1, 0.9); if (this.j.kind === 'fix') { this.zone(p); s.nav('bench'); s.toast('Części klienta leżą na półce. Włóż je i dokręć', 'good', 3200); } else { s.draw(); $('gbody').scrollTop = 0; } return; }
     if (a === 'car') { this.show(carId(this.j)); return s.draw(); }
     if (a === 'work') { const p = this.car(); if (p.out.length || p.free.length) { this.zone(p); return s.nav('bench'); } return s.nav({ hp: 'ecu', mix: 'ecu', m: 'light', stop: 'brk' }[this.j.kind]); }
     if (a === 'drive') return s.exit(true); if (a === 'give') return this.give();
@@ -49,7 +49,7 @@ export class Orders {
   gone() { const j = quit(this.J, this.s.db); if (!j) return; const s = this.s, here = s.S.car === carId(j); if (here) this.back(j); s.keep(); if (!$('garage').hidden) { if (here) this.show(s.S.car); s.draw(); } }
   // zapłata i awans; działa z garażu i z wyniku po mecie
   give() {
-    const s = this.s, r = this.j && deliver(this.J, s.db, this.dmg()); if (!r) return; const open = !$('garage').hidden; this.back(r.j); if (open) { this.show(s.S.car); s.draw(); } s.snd.unlock(); [523, 659, 784, ...(r.up ? [1047] : [])].forEach((f, i) => s.snd.tone(f, 0.22, 0.14, 'triangle', undefined, i * 0.09));
+    const s = this.s, r = this.j && deliver(this.J, s.db, this.dmg()); if (!r) return; const open = !$('garage').hidden; this.back(r.j); if (open) { this.show(s.S.car); s.draw(); } s.snd.unlock(); s.tools.pay(); s.tools.play('gate', 0.4, 0.95, 0.2); [523, 659, 784, ...(r.up ? [1047] : [])].forEach((f, i) => s.snd.tone(f, 0.22, 0.14, 'triangle', undefined, i * 0.09));
     s.panel(`<h2>${r.up ? `Awans: ${r.up.name}` : 'Auto oddane'}</h2><p>${esc(r.j.who)}, ${title(r.j).toLowerCase()}</p><div class="big">+${cash(r.sum)}</div><dl><dt>Zapłata</dt><dd>${cash(r.pay)}</dd>${r.extra ? `<dt>Premia za jazdę na styk</dt><dd>+${cash(r.extra)}</dd>` : ''}${r.harm ? `<dt>Szkody po jeździe</dt><dd>−${cash(r.harm)}</dd>` : ''}${r.j.part ? `<dt>Część od klienta</dt><dd>${esc(this.partName(r.j.part))}</dd>` : ''}${r.gifts.map((g) => `<dt>Nagroda za awans</dt><dd>${g.text}</dd>`).join('')}<dt>Masz teraz</dt><dd>${cash(s.db.money)}</dd></dl>${this.rank()}<div class="btns"><button data-job="more">Następne zlecenie</button><button data-a="close">Zamknij</button></div>`);
   }
 }

@@ -247,7 +247,7 @@ export class Garage {
   // trzymanie przycisku: obraca śrubę albo wykonuje czynność; zwraca true, gdy cel gotowy
   turn(i, dt) {
     const J = this.job, t = J?.left[i]; if (!t || t.k >= 1) return false; t.k = Math.min(1, t.k + dt / (t.size ? 0.62 : 1.1)); if (t.m) { const q = boltTurn(t); t.m.rotation.y = (t.off ? 1 : -1) * q * 14; t.m.position.y = t.p[1] + (t.off ? q : 1 - q) * 0.05; this.grip(t.k < 1 ? t : null, q); if (t.k >= 1 && t.off) t.m.visible = false; } t.anim?.(t.k); if (t.k < 1) return false;
-    if (J.left.every((q) => q.k >= 1)) { const s = J.S[J.i]; s.done?.(); if (s.start) this.rev = 2.6; this.step(); } return true;
+    if (J.left.every((q) => q.k >= 1)) { const s = J.S[J.i]; s.done?.(); if (s.start) this.on('fire'); this.step(); } return true;
   }
   wipe() { this.fr = null; this.grip(null); for (const b of this.bolts || []) b.removeFromParent(); this.bolts = []; }
   cancel() { if (!this.job) return; this.job = null; this.crane = 0; this.wipe(); }
