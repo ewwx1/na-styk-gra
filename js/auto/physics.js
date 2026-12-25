@@ -13,6 +13,8 @@ export const TUNE = {
   align: 3.4,                    // jak szybko dziób wraca do kierunku jazdy po puszczeniu kierownicy
   // drift: stuknięcie ręcznego w skręcie włącza trzymanie kąta boku; skręt go powiększa, kontra i puszczenie kierownicy kończą
   drift: 0.27, driftSteer: 0.27, driftK: 5.2, driftTurn: 0.86, driftPush: 0.1,
+  // rozdział napędu: ile z różnicy obciążenia osi napędem trafia do obrotu auta i jak mocno spięte osie opierają się w ciasnym skręcie
+  driveOver: 1.1, driveUnder: 0.75, driveSlide: 0.4, bind: 0.12,
   slide: 0.1, slideGas: 0.24, slideHand: 0.42,   // dozwolony kąt boku: bazowy, pod gazem, na ręcznym [rad]
 };
 export const surfPeak = (T, surf) => (surf === 1 ? TUNE.peakIce : TUNE.peak);
@@ -25,12 +27,12 @@ export function makeCar(spec, track) {
     spec, track,
     p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0], w: [0, 0, 0],
     steer: 0, gear: 1, want: 0, manual: false, rpm: spec.idle, shift: 0, boost: 0, nm: 0, throttle: 0, brakeIn: 0, hand: 0, over: 0, drift: 0, driftDir: 0,
-    speed: 0, fwd: 0, slip: 0, spin: 0, air: 0, airTime: 0, landing: 0, hit: 0, hitX: 0, wet: 0,
+    speed: 0, fwd: 0, slip: 0, spin: 0, air: 0, airTime: 0, landing: 0, hit: 0, hitX: 0, wet: 0, bal: 0,
     s: 0, d: 0, hint: -1, surf: 0,
     wheels: [
       { x: spec.tw / 2, z: a, front: true }, { x: -spec.tw / 2, z: a, front: true },
       { x: spec.tw / 2, z: -b, front: false }, { x: -spec.tw / 2, z: -b, front: false },
-    ].map((o) => ({ ...o, comp: 0, prev: 0, on: false, rot: 0, omega: 0, slip: 0, surf: 0, gx: 0, gy: 0, gz: 0, load: 0, lat: 0 })),
+    ].map((o) => ({ ...o, comp: 0, prev: 0, on: false, rot: 0, omega: 0, slip: 0, surf: 0, gx: 0, gy: 0, gz: 0, load: 0, lat: 0, cap: spec.m * G / 4, use: 0 })),
     R: new Float64Array(9),
   };
   setDamage(C); rot(C);
@@ -50,8 +52,8 @@ export function placeCar(C, s, d = 0, speed = 0) {
   const l = [u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]];
   C.q = mat2q(l, u, f);
   C.v = [f[0] * speed, f[1] * speed, f[2] * speed]; C.w = [0, 0, 0];
-  C.steer = 0; C.gear = 1; C.want = 0; C.rpm = sp.idle; C.shift = 0; C.boost = 0; C.press = 0; C.air = 0; C.airTime = 0; C.hint = -1; C.throttle = 0; C.stun = 0; C.drift = 0;
-  for (const w of C.wheels) { w.comp = w.prev = 0.1; w.omega = speed / sp.wheelR; w.slip = 0; }
+  C.steer = 0; C.gear = 1; C.want = 0; C.rpm = sp.idle; C.shift = 0; C.boost = 0; C.press = 0; C.air = 0; C.airTime = 0; C.hint = -1; C.throttle = 0; C.stun = 0; C.drift = 0; C.bal = 0;
+  for (const w of C.wheels) { w.cap = sp.m * G / 4; w.use = 0; w.comp = w.prev = 0.1; w.omega = speed / sp.wheelR; w.slip = 0; }
   rot(C);
 }
 
@@ -71,6 +73,18 @@ export function rot(C) {
   R[6] = 2 * (x * z - y * w); R[7] = 2 * (y * z + x * w); R[8] = 1 - 2 * (x * x + y * y);
 }
 const nrm = { x: 0, y: 1, z: 0 }, PR = {};
+
+// Centralny dyferencjał: dzieli siłę napędową w stałym stosunku (front), a sprzęgło o sile lock (0..1) oddaje nadmiar osi, która trzyma.
+// Bez sprzęgła mieląca oś zabiera napęd także drugiej, jak w zwykłej przekładni planetarnej. capF, capR: ile siły osie teraz przeniosą.
+export function splitDrive(Fe, front, lock, capF, capR, out) {
+  let f = Fe * front, r = Fe - f;
+  if (Fe > 0 && front > 0 && front < 1) {
+    if (r > capR && f < capF) { const open = Math.min(f, (capR * front) / (1 - front)), move = Math.min(r - capR, capF - f); f = open + (f + move - open) * lock; r -= move * lock; }
+    else if (f > capF && r < capR) { const open = Math.min(r, (capF * (1 - front)) / front), move = Math.min(f - capF, capR - r); r = open + (r + move - open) * lock; f -= move * lock; }
+  }
+  out.f = f; out.r = r; return out;
+}
+const DS = { f: 0, r: 0 };
 
 // charakterystyka opony na luźnej nawierzchni: szczyt przy ok. 11 stopniach, łagodny spadek
 function tyre(alpha, peak) {
@@ -142,6 +156,9 @@ export function stepCar(C, inp, dt, world) {
   if (reverse) Fe = vF > -10 ? -brake * m * 7 : 0;
   else if (gas < 0.05 && Math.abs(vF) > 1) Fe = -Math.sign(vF) * m * (C.manual ? 0.4 + 1.5 * Math.min(1.1, rn) ** 2 : 0.55); // na ręcznej silnik hamuje tym mocniej, im niższy bieg
 
+  // ręczny rozpina centralne sprzęgło, żeby blokował tylko tył
+  const lock = inp.hand ? 0 : sp.lock ?? 0, Wh = C.wheels; splitDrive(Fe, sp.front, lock, Wh[0].cap + Wh[1].cap, Wh[2].cap + Wh[3].cap, DS);
+
   // --- siły ---
   let Fx = 0, Fy = -m * G, Fz = 0, tx = 0, ty = 0, tz = 0;
   const add = (X, Y, Z, rx, ry, rz) => { Fx += X; Fy += Y; Fz += Z; tx += ry * Z - rz * Y; ty += rz * X - rx * Z; tz += rx * Y - ry * X; };
@@ -159,7 +176,7 @@ export function stepCar(C, inp, dt, world) {
     W.gx = wx; W.gy = gy; W.gz = wz;
     const drop = -0.12;
     if (!grounded || comp < drop) {
-      W.on = false; W.prev = drop; W.comp = lerp(W.comp, drop, Math.min(1, dt * 14)); W.load = 0; W.lat = 0;
+      W.on = false; W.prev = drop; W.comp = lerp(W.comp, drop, Math.min(1, dt * 14)); W.load = 0; W.lat = 0; W.cap = W.use = 0;
       if (!W.front) W.omega += clamp((gas * 90 + 0) - W.omega, -40 * dt, 60 * dt); 
       W.slip *= 0.9; W.rot += W.omega * dt; continue;
     }
@@ -191,13 +208,14 @@ export function stepCar(C, inp, dt, world) {
     const Fm = mu * N;
     // wzdłuż
     let Fl = 0;
-    const share = W.front ? sp.front : 1 - sp.front; Fl += Fe * share * 0.5;
+    const share = W.front ? sp.front : 1 - sp.front; Fl += (W.front ? DS.f : DS.r) * 0.5; W.cap = Fm * (sp.drvLim ?? 0.94);
     const bk = brake * !reverse * m * G * 1.2 * sp.brake * (W.front ? 0.31 : 0.19);
     const hb = inp.hand && !W.front ? m * G * 0.2 : 0;
     const stop = Math.min(bk + hb, (Math.abs(vlon) * m * 0.25) / dt * 0.6);
     Fl -= Math.sign(vlon) * stop;
     let sat = 0;
     const lm = stop > 0 ? sp.brakeLim ?? 0.94 : sp.drvLim ?? 0.94, pn = stop > 0 ? sp.brakePen ?? 0.1 : sp.drvPen ?? 0.1; if (Math.abs(Fl) > Fm * lm) { sat = Math.abs(Fl) / (Fm * lm + 1) - 1; Fl = Math.sign(Fl) * Fm * lm * (1 - pn * clamp(sat, 0, 1)); }
+    W.use = stop > 0 ? 0 : Math.abs(Fl) / (Fm + 1);
     // w poprzek
     const alpha = Math.atan2(vlat, Math.max(Math.abs(vlon), 2.6));
     const peak = surfPeak(T, W.surf);
@@ -219,6 +237,8 @@ export function stepCar(C, inp, dt, world) {
     slipSum += W.slip; if (share) spinSum += spinning * (sp.front ? 0.25 : 0.5);
   }
   C.on = on; C.wet = wet;
+  // która oś zużywa więcej przyczepności na napęd: + tył (auto dokręca), − przód (auto wyjeżdża z łuku); napęd na jedną oś ma to już w strojeniu
+  C.bal += ((sp.front ? clamp((Wh[2].use + Wh[3].use - Wh[0].use - Wh[1].use) / 2, -0.35, 0.3) : 0) - C.bal) * Math.min(1, dt * 9);
   C.slip += (slipSum / 4 - C.slip) * Math.min(1, dt * 10); C.spin += (spinSum - C.spin) * Math.min(1, dt * 9);
 
   if (C.landing > 9) slam(C, C.landing);
@@ -238,9 +258,10 @@ export function stepCar(C, inp, dt, world) {
   if (on >= 2) {
     // regulator obrotu: kierownica zadaje prędkość kątową, a nie tylko kąt kół
     const I = sp.inertia[1], yawR = -wyaw, dir = vF < -0.5 ? -1 : 1;
-    const allow = TUNE.slide + TUNE.slideGas * gas * (1 - brake) * Math.abs(inp.steer) + TUNE.slideHand * inp.hand;
+    const allow = TUNE.slide + TUNE.slideGas * gas * (1 - brake) * Math.abs(inp.steer) + TUNE.slideHand * inp.hand + TUNE.driveSlide * Math.max(0, C.bal) * Math.abs(inp.steer);
     const over = Math.sign(C.beta) * Math.max(0, Math.abs(C.beta) - allow), settle = C.beta * (1 - Math.min(1, Math.abs(inp.steer) * 1.6)) * smooth(3, 9, sv);
     let want2 = inp.steer * dir * yawLimit(T, C.surf, sv, HOLD(C, C.surf, sv) * fx0.hold) * (inp.hand ? 1.45 : 1 + 0.12 * gas);
+    if (dir > 0) want2 *= 1 + (C.bal > 0 ? TUNE.driveOver : TUNE.driveUnder) * C.bal * (1 - dr) - TUNE.bind * clamp((lock - 0.4) / 0.6, 0, 1) * smooth(18, 7, sv);
     if (dir > 0) want2 += (over * 5.5 + settle * TUNE.align) * (1 - dr);
     if (dr > 0 && dir > 0) { // auto samo trzyma kąt boku, a kierownica tylko go zmienia
       const at = -C.driftDir * (TUNE.drift + TUNE.driftSteer * clamp(key * C.driftDir, -0.6, 1)), turn = C.driftDir * yawLimit(T, C.surf, sv, HOLD(C, C.surf, sv) * fx0.hold) * TUNE.driftTurn * clamp(inp.key === undefined ? 0.35 + 0.65 * inp.steer * C.driftDir : inp.steer * C.driftDir, -0.4, 1);

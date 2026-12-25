@@ -187,7 +187,7 @@ const EXTRA = { sc: 'none', exh: 'e0', intake: 'i0', ecu: 'c0', brk: 'b0', tyre:
 export const RIMS = ['Seryjne', 'Pięć ramion', 'Szprychowe', 'Rajdowe', 'Turbinowe'], HOODS = ['Seryjna', 'Wloty', 'Czerpak'], WHEELS = ['Seryjna', 'Zamsz, trzy ramiona', 'Płaska rajdowa'], TRIMS = ['Tkanina', 'Czarny zamsz', 'Skóra', 'Goła blacha'];
 // masa części seryjnych jest już w masie nadwozia, więc liczy się tylko różnica
 const EXTRA_MASS = EXHS.e0.mass + INTAKES.i0.mass + BRAKES.b0.mass + TYRES.t0.mass + COOLS.q0.mass + CLUTCHES.s0.mass;
-export const LIMITS = { boost: [0.1, 1.8, 0.05], psc: [0.2, 1.1, 0.05], top: [150, 260, 5], ride: [-30, 40, 5], stiff: [70, 140, 5], split: [30, 60, 5] };
+export const LIMITS = { boost: [0.1, 1.8, 0.05], psc: [0.2, 1.1, 0.05], top: [150, 260, 5], ride: [-30, 40, 5], stiff: [70, 140, 5], split: [25, 65, 5], lock: [0, 100, 10] };
 
 // Miejsce BMW E34 zajęła Delta. Zapisane E34 zmienia nadwozie, a części, nazwa i wygląd idą za nim; nietknięte seryjne E34 staje się seryjną Deltą.
 const OLD = { engine: 'r6', turbo: 'none', gearbox: 'g5', susp: 'semi', drive: 'rwd' };
@@ -201,7 +201,7 @@ export function normalize(p) {
   for (const k of Object.keys(KINDS)) if (k !== 'stage') o[k] = known(k, p?.[k]) ? p[k] : s[k] ?? EXTRA[k];
   o.out = OUTS.filter((k) => Array.isArray(p?.out) && p.out.includes(k)); if (o.out.includes('engine')) { o.turbo = o.sc = 'none'; if (!o.out.includes('intake')) o.out.push('intake'); } // osprzęt schodzi razem z silnikiem
   o.free = FREE.filter((k) => Array.isArray(p?.free) && p.free.includes(k) && has(o, k)); // niedokręcone
-  o.stage = clamp(p?.stage | 0, 0, STAGES.length - 1); for (const k of ['top', 'ride', 'stiff', 'split']) o[k] = num(k, s[k]);
+  o.stage = clamp(p?.stage | 0, 0, STAGES.length - 1); for (const k of ['top', 'ride', 'stiff', 'split']) o[k] = num(k, s[k]); o.lock = num('lock', 40); // starsze zapisy nie mają blokady centralnej
   o.psc = o.sc === 'none' ? 0 : Math.min(num('psc', SCS[o.sc].max), pressMax(o));
   o.boost = o.turbo === 'none' ? 0 : Math.min(num('boost', s.boost || 0.5), boostMax(o)); const hex = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v : null);
   o.paint = hex(p?.paint); o.acc = hex(p?.acc); o.wing = clamp(p?.wing ?? b.look.wing, 0, 2) | 0; o.pods = [0, 2, 4].includes(p?.pods) ? p.pods : b.look.pods; o.rim = clamp(p?.rim | 0, 0, RIMS.length - 1); o.hoodv = clamp(p?.hoodv | 0, 0, HOODS.length - 1); o.rimc = hex(p?.rimc); o.swh = clamp(p?.swh | 0, 0, WHEELS.length - 1); o.trim = clamp(p?.trim | 0, 0, TRIMS.length - 1); o.num = /^\d{1,3}$/.test(p?.num) ? p.num : null; return o;
@@ -247,7 +247,7 @@ export function buildSpec(p) {
   // cięższy silnik przesuwa środek masy do przodu
   const cg = clamp(b.cg + (E.mass + Q.mass - ENGINES[b.stock.engine].mass) / m * 0.45, 0.46, 0.56);
   const spec = { id: b.id, base: b.id, swh: p.swh, trim: p.trim, name: p.name, m, wb: b.wb, cg, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
-    idle: E.idle, redline: red, cyl: E.cyl, snd: E.snd, vg: X.r.map((r) => r * top), shiftT: X.shift * Cl.k, cap: X.cap, boost: p.boost, turbo: p.turbo, lag: T.lag * Eh.lag, hold: Cu.lag || 0, pops: !!Cu.pops, intake: In.hi, gbx: X.shift < 0.2 ? 1 : 0, psc: p.psc, sc: Q.type || null, exh: Eh.lvl, press: +(p.boost + p.psc).toFixed(2), front: p.drive === 'awd' ? p.split / 100 : 0,
+    idle: E.idle, redline: red, cyl: E.cyl, snd: E.snd, vg: X.r.map((r) => r * top), shiftT: X.shift * Cl.k, cap: X.cap, boost: p.boost, turbo: p.turbo, lag: T.lag * Eh.lag, hold: Cu.lag || 0, pops: !!Cu.pops, intake: In.hi, gbx: X.shift < 0.2 ? 1 : 0, psc: p.psc, sc: Q.type || null, exh: Eh.lvl, press: +(p.boost + p.psc).toFixed(2), front: p.drive === 'awd' ? p.split / 100 : 0, lock: p.drive === 'awd' ? p.lock / 100 : 0,
     torque: (rpm) => naTorque(p.engine, p.stage, rpm) * Eh.k * Cu.k * Co.k * (In.k + In.hi * clamp(rpm / red, 0, 1) ** 2) * (1 - Q.loss * clamp(rpm / red, 0, 1)), scp: (rn) => p.psc * scAt(p.sc, rn), spool: (rn) => spoolAt(p.turbo, rn),
     worn: Object.fromEntries(['engine', 'gearbox', 'susp'].map((k) => [k, 1 - stateOf(p[k])[0] / 100])),   // zużycie części ze złomowiska, tylko dla dźwięku
     inertia: [m * 1.59, m * 1.70, m * 0.5], k: m * 26 * s, pre: m * G / 4 * (1 - s), c: m * 2.72 * U.c * Math.sqrt(s), travel: U.travel + ride * 0.8, rollArm: 0.42 * U.roll * (1 + ride * 3), clear: clamp(1 - ride * 9, 0.6, 1.35), liveries: b.liveries };
