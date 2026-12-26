@@ -6,7 +6,7 @@ import { known } from './zabytki.js';
 
 const C = new THREE.Color(), rgb = (h) => (Array.isArray(h) ? h : (C.set(h), [C.r, C.g, C.b])), mulc = (c, k) => c.map((v) => Math.min(0.86, v * k)), CELL = 70, PLAIN = 5, PANE = 8, NET = 9;
 class Mesh3 { constructor() { this.p = []; this.n = []; this.u = []; this.s = []; this.c = []; this.i = []; }
-  v(p, n, u, st, c) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.u.push(u[0], u[1], u[2] || 1, u[3] || 1); this.s.push(st, 3, 0); this.c.push(c[0], c[1], c[2]); return this.p.length / 3 - 1; }
+  v(p, n, u, st, c) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.u.push(u[0], u[1], u[2] || 1, u[3] || 1); this.s.push(st, 3, this.flood || 0); this.c.push(c[0], c[1], c[2]); return this.p.length / 3 - 1; }
   build() { const g = new THREE.BufferGeometry(); for (const [k, a, w] of [['position', this.p, 3], ['normal', this.n, 3], ['aU', this.u, 4], ['aS', this.s, 3], ['color', this.c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, w)); g.setIndex(this.i); g.computeBoundingSphere(); return g; } }
 
 // układ ściany: u w prawo patrząc z ulicy, y w górę, v od ściany ku ulicy
@@ -137,7 +137,7 @@ const tynk0 = (b) => b.tynk || mulc(rgb(b.col), 0.8);
 export function buildFacades(T, plan, mat) {
   const B = [...plan.shapes, ...plan.B.filter((b) => b.hid && LAND[b.id])];
   const cells = new Map(), grp = new THREE.Group(), at = (x, z) => { const k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL); let g = cells.get(k); if (!g) cells.set(k, (g = new Mesh3())); return g; }, big = [];
-  for (const b of B) { if (!b.poly) continue; const id = b.id, k = b.hid && b.id ? tynk0(b) : b.tynk || rgb(b.col); if (LAND[id] && !b.part) { const G = new Mesh3(); LAND[id](G, b.y, k, b); G.far = b.royal ? 520 : 1100; big.push(G); }
+  for (const b of B) { if (!b.poly) continue; const id = b.id, k = b.hid && b.id ? tynk0(b) : b.tynk || rgb(b.col); if (LAND[id] && !b.part) { const G = new Mesh3(); G.flood = b.flood ? 2 : 0; LAND[id](G, b.y, k, b); G.far = b.royal ? 520 : 1100; big.push(G); }
     if (!b.royal || b.st > 1 || b.part || b.hid || ['staszic', 'prezydent'].includes(id)) continue; const P = b.poly, n = P.length; for (let i = 0; i < n; i++) { const p = P[(i + 1) % n], q = P[i], L = Math.hypot(p[0] - q[0], p[1] - q[1]); if (L < 2.4) continue; const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2, nx = (p[1] - q[1]) / L, nz = -(p[0] - q[0]) / L, e = T.edgeAt(mx, mz); if (e > 32 || T.edgeAt(mx + nx * 3, mz + nz * 3) > e - 0.6) continue; const F = new Front(at(mx, mz), p, q, b.y); trims(F, b, i, k); } }
   { const G = new Mesh3(); LAND.brama(G, T.groundAt(270.5, 889)); big.push(G); }
   const add = (G, far) => { if (!G.i.length) return; const m = new THREE.Mesh(G.build(), mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.far = far; grp.add(m); }; for (const G of cells.values()) add(G, 130); for (const G of big) add(G, G.far || 520);

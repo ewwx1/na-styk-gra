@@ -1,6 +1,6 @@
 // Grunt miasta: jedna siatka i jeden materiał na asfalt, bruk, chodnik, szuter, trawę i plażę. Krawędzie wynikają z pola odległości, więc są ostre z bliska.
 import * as THREE from '../../vendor/three.module.js';
-import { getNoise, skyFn, v3s } from '../trasa/look.js';
+import { DAY, getNoise, lv, skyFn } from '../trasa/look.js';
 import { CELL, land } from './siec.js';
 import { lightApply, lightEnv, lightPars, lightU } from './swiatlo.js';
 
@@ -18,7 +18,7 @@ export function groundMaterial(L, field, uniforms, tex) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aInfo; varying vec3 vW; varying vec2 vInfo; varying vec3 vWN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(position,1.)).xyz; vInfo=aInfo; vWN=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       precision highp sampler2DArray;
-      uniform sampler2D uField,uN,uFarSh; uniform vec3 uCarP; uniform vec2 uCarD; uniform sampler2DArray uAlb,uNrm; uniform vec2 uMin,uSize; varying vec3 vW; varying vec2 vInfo; varying vec3 vWN; uniform float uShN; float farSh=1.; float gRough=.95; vec3 gN; float gAO=1.;
+      uniform sampler2D uField,uN,uFarSh; uniform vec3 uCarP; uniform vec2 uCarD; uniform sampler2DArray uAlb,uNrm; uniform vec2 uMin,uSize; varying vec3 vW; varying vec2 vInfo; varying vec3 vWN; uniform float uShN; float farSh=1.; float gRough=.95; float gWet=0.;\n#define WETROAD gWet\n vec3 gN; float gAO=1.;
       float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       void lay(float i,vec2 P,float tile,vec2 dx,vec2 dy,float br,out vec3 c,out vec3 n){ vec2 u=P/tile; vec3 a=vec3(u,i); vec2 du=dx/tile,dv=dy/tile; c=textureGrad(uAlb,a,du,dv).rgb; n=textureGrad(uNrm,a,du,dv).rgb; mat2 R=mat2(.766,.643,-.643,.766); vec2 u2=R*P/(tile*2.63)+.37; vec2 d2=R*du/2.63,e2=R*dv/2.63; vec3 c2=textureGrad(uAlb,vec3(u2,i),d2,e2).rgb,n2=textureGrad(uNrm,vec3(u2,i),d2,e2).rgb; c=mix(c,c2,br); n.xy=n.xy*2.-1.; vec2 q=n2.xy*2.-1.; q=vec2(q.x*.766+q.y*.643,-q.x*.643+q.y*.766); n.xy=mix(n.xy,q,br); n.z=mix(n.z,n2.z,br); }
       // jedno zdjęcie powierzchni ułożone wzdłuż ulicy: c barwa, n nachylenie i szorstkość
@@ -52,7 +52,7 @@ export function groundMaterial(L, field, uniforms, tex) {
           // włazy żeliwne
           { vec2 mg=P*KR/vec2(9.,27.),mc=floor(mg),mp=(fract(mg)-.5)*vec2(9.,27.)-(vec2(h21(mc),h21(mc+5.))-.5)*vec2(4.,14.); float md=length(mp); if(md<.40&&ed<-.7&&grav<.5&&fw<.12){ float rg=smoothstep(.40,.385,md),pat=smoothstep(.35,.65,fract(mp.x*14.)*step(.5,fract(mp.y*7.))+fract(mp.y*14.)*step(fract(mp.y*7.),.5)); vec3 ir=vec3(.085,.078,.070)*(.6+.7*pat*smoothstep(.06,.02,fw))*(.8+.5*n3.r); ir=mix(ir,vec3(.02),smoothstep(.02,.008,abs(md-.33))); cr=mix(cr,ir,rg); nr.xy*=1.-rg; rr=mix(rr,.42,rg); } }
           if(grav>.01){ lay(0.,P,2.3,dx,dy,br,q1,q2); float x1=ad-.84+(n1.r-.5)*.3,rut=exp(-x1*x1*16.)*(.55+.6*n2.b),berm=exp(-pow(ad-hw*.80+(n3.r-.5)*.5,2.)*5.)*.8+exp(-ad*ad*9.)*.35; q1*=mix(vec3(.72,.69,.655),vec3(1.30,1.235,1.12),clamp(n1.g*.55+n2.b*.35+n2.r*.35-.12,0.,1.)); q1=mix(q1,q1*vec3(.55,.50,.455),clamp(rut*1.15,0.,1.)); q1=mix(q1,q1*1.22,clamp(berm,0.,1.)); float w0=n2.r*.72+n1.g*.28+(exp(-x1*x1*7.)-1.)*.42,pu=smoothstep(.62,.69,w0); q1*=1.-.4*smoothstep(.52,.64,w0); q1=mix(q1,q1*.5,pu); q2=mix(q2,vec3(0.,0.,1.),max(pu*.96,rut*.4)); cr=mix(cr,q1,grav); nr=mix(nr,q2,grav); rr=mix(rr,mix(.92,.06,pu),grav); }
-          c+=cr*road; n.xy=n.xy*(1.-road)+nr.xy*road; gRough=mix(gRough,rr,road); }
+          c+=cr*road; gWet=road*(1.-grav)*.42; n.xy=n.xy*(1.-road)+nr.xy*road; gRough=mix(gRough,rr,road); }
         float far=1.-smoothstep(25.,140.,dist)*.6; gN=normalize(vWN+vec3(n.x*far,0.,n.y*far)); gAO=1.-vInfo.x*(1.-road*.7)*.45; diffuseColor.rgb*=c*mix(1.,gAO,.35);
         { vec2 q=vW.xz-uCarP.xy,k=vec2(abs(dot(q,uCarD.yx*vec2(1.,-1.))),abs(dot(q,uCarD))); if(k.x<3.&&k.y<4.){ vec2 b=k-vec2(.62,1.75); float o=length(max(b,0.))+min(max(b.x,b.y),0.),w=(1.-smoothstep(-.35,.62,o))*uCarP.z; gAO*=1.-.88*w; diffuseColor.rgb*=1.-.35*w; } } }`)
       .replace('#include <lights_fragment_maps>', lightEnv('vW+vec3(0.,1.,0.)')).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=gAO; reflectedLight.indirectSpecular*=gAO*.7; ' + lightApply('vW+vec3(0.,1.,0.)', 'gAO'));
@@ -97,12 +97,12 @@ export function join(list, attrs) {
 // Wisła: jedna tafla na wysokości zero; dno rzeki leży niżej, więc brzeg wycina teren
 export function river(L, uniforms, tex) {
   const g = new THREE.PlaneGeometry(9000, 9000); g.rotateX(-Math.PI / 2);
-  const m = new THREE.ShaderMaterial({ uniforms: { uT: uniforms.uT, uSky: { value: tex.sky }, uN: { value: getNoise() }, uFarSh: uniforms.uFarSh, uMin: uniforms.uMin, uSize: uniforms.uSize },
+  const m = new THREE.ShaderMaterial({ uniforms: { uDay: { value: DAY }, uT: uniforms.uT, uSky: { value: tex.sky }, uN: { value: getNoise() }, uFarSh: uniforms.uFarSh, uMin: uniforms.uMin, uSize: uniforms.uSize },
     vertexShader: 'varying vec3 w; varying vec3 vFogP; void main(){ vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; vec4 m=viewMatrix*p; vFogP=m.xyz; gl_Position=projectionMatrix*m; }',
     fragmentShader: `#define USE_FOG
       uniform float uT; uniform sampler2D uN,uFarSh; uniform vec2 uMin,uSize; varying vec3 w; ${skyFn(L)}
 ${THREE.ShaderChunk.fog_pars_fragment}
-      void main(){ vec2 p=w.xz; float d=length(vFogP); vec2 fl=vec2(.62,.78)*uT; vec3 a=texture2D(uN,p/61.+fl*.012).rgb,b=texture2D(uN,p.yx/19.-fl*.021).rgb,c=texture2D(uN,p/5.3+fl*.06).rgb; float k=smoothstep(900.,60.,d); vec2 g=((a.rg-.5)*.5+(b.rg-.5)*.55+(c.rg-.5)*.6*smoothstep(160.,20.,d))*mix(.25,1.,k); vec3 n=normalize(vec3(g.x*.34,1.,g.y*.34)),v=normalize(cameraPosition-w); float F=.02+.98*pow(1.-max(0.,dot(n,v)),5.); vec3 r=reflect(-v,n); r.y=abs(r.y)+.01; vec3 S=${v3s(L.sun)},sk=skyRad(normalize(r)); sk/=1.+dot(sk,vec3(.333))*.35;
-        float az=atan(r.x,r.z),sky=.05+.07*textureLod(uN,vec2(az*2.1,.3),0.).r+.05*step(.55,textureLod(uN,vec2(az*9.,.7),0.).g); vec3 bank=vec3(.085,.10,.075)*${L.night ? '.15' : '1.'}; vec3 rf=mix(bank,sk,smoothstep(sky-.03,sky+.03,r.y)); float sh=mix(.35,1.,texture2D(uFarSh,(p-uMin)/uSize).r); rf+=${v3s(L.sunRGB)}*(pow(max(0.,dot(r,S)),700.)*9.+pow(max(0.,dot(r,S)),60.)*.12)*sh; vec3 deep=vec3(.040,.058,.046)*(${v3s(L.ambTop)}+${v3s(L.sunRGB)}*.12*sh)*(.8+.5*a.b); gl_FragColor=vec4(airLight(mix(deep,rf,F),vFogP),1.); }` });
+      void main(){ vec2 p=w.xz; float d=length(vFogP); vec2 fl=vec2(.62,.78)*uT; vec3 a=texture2D(uN,p/61.+fl*.012).rgb,b=texture2D(uN,p.yx/19.-fl*.021).rgb,c=texture2D(uN,p/5.3+fl*.06).rgb; float k=smoothstep(900.,60.,d); vec2 g=((a.rg-.5)*.5+(b.rg-.5)*.55+(c.rg-.5)*.6*smoothstep(160.,20.,d))*mix(.25,1.,k); vec3 n=normalize(vec3(g.x*.34,1.,g.y*.34)),v=normalize(cameraPosition-w); float F=.02+.98*pow(1.-max(0.,dot(n,v)),5.); vec3 r=reflect(-v,n); r.y=abs(r.y)+.01; vec3 S=${lv(L, 'sun')},sk=skyRad(normalize(r)); sk/=1.+dot(sk,vec3(.333))*.35;
+        float az=atan(r.x,r.z),sky=.05+.07*textureLod(uN,vec2(az*2.1,.3),0.).r+.05*step(.55,textureLod(uN,vec2(az*9.,.7),0.).g); vec3 bank=vec3(.085,.10,.075)*uDay[7].rgb; vec3 rf=mix(bank,sk,smoothstep(sky-.03,sky+.03,r.y)); float sh=mix(.35,1.,texture2D(uFarSh,(p-uMin)/uSize).r); rf+=${lv(L, 'sunRGB')}*(pow(max(0.,dot(r,S)),700.)*9.+pow(max(0.,dot(r,S)),60.)*.12)*sh; vec3 deep=vec3(.040,.058,.046)*(${lv(L, 'ambTop')}+${lv(L, 'sunRGB')}*.12*sh)*(.8+.5*a.b); gl_FragColor=vec4(airLight(mix(deep,rf,F),vFogP),1.); }` });
   const o = new THREE.Mesh(g, m); o.position.y = 0; o.renderOrder = 1; o.name = 'wisla'; return o;
 }

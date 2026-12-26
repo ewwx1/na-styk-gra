@@ -41,7 +41,7 @@ export function buildCockpit(car, amb = [0.5, 0.5, 0.5], season = '') {
   const hands = [1, -1].map((s) => { const h = new THREE.Group(), g = gloveGeo(s); add(g.skin, glove, h); add(g.seam, dark, h); G.add(h); const arm = add(sleeveGeo(), sleeve, G); add(new THREE.CylinderGeometry(0.0392, 0.0402, 0.034, 24).translate(0, 0.985, 0), acc, arm); return { s, h, arm, el: new THREE.Vector3(0.35 + s * 0.27, 0.735 + dy, -0.12) }; });
   car.chassis.add(G); G.visible = false; let st = 0, rpm = 0, reach = 0, gear = 1, lx = 0, lz = 0; const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   return {
-    group: G, show(on) { G.visible = on; car.seat(on); if (on) cab.value.setRGB(...amb.map((v, i) => v * 0.68 + [0.70, 0.62, 0.52][i])); else cab.value.setRGB(0, 0, 0); },
+    group: G, dim: 1, show(on) { G.visible = on; car.seat(on); if (on) cab.value.setRGB(...amb.map((v, i) => v * 0.68 + [0.70, 0.62, 0.52][i] * this.dim)); else cab.value.setRGB(0, 0, 0); },
     update(C, dt, stick) {
       const k = (r) => 1 - Math.exp(-dt * r); st += (C.steer * 4.4 - st) * k(22); sw.rotation.z = st; rpm += (C.rpm - rpm) * k(24); // +x to lewa strona, więc obrót w prawo jest dodatni
       ndl[0].rotation.z = lerp(A0, A1, clamp(rpm / ((Math.ceil(red / 1000) + 1) * 1000), 0, 1)); ndl[1].rotation.z = lerp(A0, A1, clamp(C.speed * 3.6 / top, 0, 1)); const u = rpm / red; info(C.fwd < -0.6 ? 'R' : String(C.gear), clamp(Math.ceil((u - 0.70) / 0.05), 0, 5), u > 0.94);

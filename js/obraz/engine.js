@@ -9,7 +9,9 @@ import { makeCar, placeCar, stepCar, STEP } from '../auto/physics.js';
 import { makeRace, stepRace, resetCar, total, overboost, thrill, ADR } from '../wyscig/race.js';
 import { Show } from '../trasa/show.js';
 import { makeBot } from '../wyscig/bot.js';
-import { lookOf, makeSky, makeEnvScene, installFog, loadTextures } from '../trasa/look.js';
+import { DAY, LAMP, lookOf, makeSky, makeEnvScene, installFog, loadTextures } from '../trasa/look.js';
+import { Doba, now as hour } from '../miasto/doba.js';
+import { Shade } from '../miasto/cien.js';
 import { roadField, buildTerrain, horizon } from '../trasa/terrain.js';
 import { Forest, Grass, Stones } from '../trasa/forest.js';
 import { buildProps } from '../trasa/props.js';
@@ -51,7 +53,7 @@ export class Engine {
   async load(mapId, progress = () => {}) {
     const map = MAPS[mapId], tick = () => new Promise((f) => { const c = new MessageChannel(); c.port1.onmessage = f; c.port2.postMessage(0); });
     this.loading = true; this.unload(); progress(0.02); await tick();
-    const L = this.L = lookOf(map); installFog(L);
+    const L = this.L = lookOf(map); this.doba = L.live ? new Doba(L) : null; installFog(L);
     const tex = this.tex = await loadTextures(L, map.season, (p) => progress(0.02 + p * 0.3)); if (map.city) await loadLight(); await tick();
     const run = async (it, a, b) => { let q, t0 = performance.now(); while (!(q = it.next()).done) if (performance.now() - t0 > 24) { progress(a + q.value * b); await tick(); t0 = performance.now(); } return q.value; };
     const T = this.T = map.city ? await run(buildCity(), 0.32, 0.06) : buildTrack(map); progress(map.city ? 0.38 : 0.36); await tick();
@@ -61,13 +63,14 @@ export class Engine {
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 1); sun.color.setRGB(...L.sunRGB); sun.castShadow = true; sun.shadow.mapSize.set(this.q.shadow, this.q.shadow); const c = sun.shadow.camera, E = this.box = 52; c.left = -E; c.right = E; c.top = E; c.bottom = -E; this.sunAt = plan ? 330 : 150; c.near = 1; c.far = plan ? 640 : 300; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.2; S.add(sun, sun.target);
     const pm = new THREE.PMREMGenerator(this.r), es = makeEnvScene(L, tex, map.season); this.env = pm.fromScene(es, 0.0, 0.1, 10); S.environment = this.env.texture; S.environmentIntensity = 1.15; pm.dispose(); es.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
     const field = this.field = plan ? cityField(T) : roadField(T); this.uniforms.uMin = { value: field.userData.min }; this.uniforms.uSize = { value: field.userData.size }; this.uniforms.uWake = { value: 0 }; progress(0.5); await tick();
-    this.forest = new Forest(this.r, T, L, lists, tex, this.uniforms); this.uniforms.uFarSh = { value: this.forest.bakeShadow(this.r, field, Math.min(4096, this.r.capabilities.maxTextureSize)) }; if (plan) bakeCity(this.r, this.forest.rtS, T, plan.shapes, field, L); S.add(this.forest.group); progress(0.6); await tick();
+    this.forest = new Forest(this.r, T, L, lists, tex, this.uniforms); this.uniforms.uFarSh = { value: this.forest.bakeShadow(this.r, field, Math.min(4096, this.r.capabilities.maxTextureSize), !!plan) }; if (plan) this.shade = new Shade(this.r, this.forest, bakeCity(this.r, this.forest.rtS, T, plan.shapes, field, L, true), this.uniforms, L); S.add(this.forest.group); progress(0.6); await tick();
     const soil = plan && groundMaterial(L, field, this.uniforms, tex); S.add(this.terrain = await run(plan ? buildGround(T, soil, lists) : buildTerrain(T, L, lists, field, this.uniforms, tex), 0.6, 0.28)); if (T.desert) this.terrain.add(horizon(T, this.terrain.userData.mat));
     this.grass = new Grass(T, L, tex, this.uniforms, field); S.add(this.grass.mesh); this.stones = new Stones(T, L, tex, this.uniforms, field); S.add(this.stones.mesh); progress(0.92); await tick();
     this.houses = this.fronts = null; if (plan) { S.add(this.houses = buildHouses(T, plan.shapes, L, tex), river(L, this.uniforms, tex)); await tick(); S.add(this.fronts = buildFacades(T, plan, this.houses.userData.mat)); await tick(); } this.props = plan ? buildFurniture(T, L, plan, soil, this.uniforms) : buildProps(T, L, this.world, this.uniforms, tex); S.add(this.props.group); progress(0.95); await tick();
     this.dust = new Dust(L); this.tracks = new Tracks(T, L); this.air = L.rain ? makeRain(this.uniforms) : makeAir(T.winter && !L.rain, this.uniforms); if (L.night) this.headlights(); S.add(this.dust.mesh, this.tracks.m, this.air);
     this.show = new Show(T, L, this.props.people, this.dust, this.uniforms); S.add(this.show.birds);
     this.dcol = { dust: this.lin(L.dust), spray: this.lin('#9aa4a8'), smoke: this.lin('#cfd2d4'), dirt: this.lin(T.winter ? '#cfd8e8' : T.desert ? '#c79a66' : '#8f7a5a'), clod: this.lin(T.winter ? '#f4f7fd' : T.desert ? '#9a6f45' : '#5a4a34'), water: this.lin('#c8d2d2') };
+    if (this.doba) S.traverse((o) => { const u = o.material?.isShaderMaterial && o.material.uniforms; if (u) { u.uDay ||= { value: DAY }; u.uLamp ||= { value: LAMP }; } });
     if (!this.post) this.post = new Post(this.r, L); this.post.look(L); this.post.setMist(T, L);
     this.mapId = mapId; this.setCar(this.build || 'w201'); this.quality(this.step0, this.dyn);
     progress(0.98); await tick(); this.r.compile(S, this.cam); this.loading = false; progress(1);
@@ -76,7 +79,7 @@ export class Engine {
   headlights() { const l = this.beam = new THREE.SpotLight(0xffe9c8, this.T.winter ? 2600 : 5200, 130, 0.60, 0.8, 1.75), f = this.fill = new THREE.PointLight(0xffe2b8, 9, 14, 2); this.scene.add(l, l.target, f); }
   lin(h) { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }
   unload() {
-    if (!this.scene) return; dropLight(); const seen = new Set(); this.rivals.clear(); this.dropCar(); this.ghostMesh?.dispose(); this.ghostMat?.dispose();
+    if (!this.scene) return; dropLight(); this.shade?.dispose(); this.shade = this.doba = null; const seen = new Set(); this.rivals.clear(); this.dropCar(); this.ghostMesh?.dispose(); this.ghostMat?.dispose();
     this.scene.traverse((o) => { if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); } if (o.isInstancedMesh) o.dispose(); const m = o.material; if (m && !seen.has(m)) { seen.add(m); for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) m[k]?.dispose(); m.dispose(); } });
     this.field.dispose(); this.env.dispose(); this.sun.dispose(); this.forest.dispose(); { const t = this.tex; for (const k of [t.albedo, t.normal, t.sky, t.leaf, ...Object.values(t.bark).flatMap((b) => [b.c, b.n])]) k.dispose(); } this.beam?.dispose(); this.fill?.dispose(); this.beam = this.fill = null; flushCars(); this.scene = null; this.car = null; this.ghostMesh = null; this.mesh = null;
   }
@@ -85,7 +88,7 @@ export class Engine {
     p = normalize(typeof p === 'string' ? newProject(p) : p); if (liv !== undefined) p.liv = liv; this.build = p; if (!this.scene) return; const spec = buildSpec(p);
     if (this.mesh) { this.mesh.root.removeFromParent(); this.dropCar(); }
     this.paint = livery(p); this.mesh = buildCar(spec, this.paint, this.T.winter, p); this.scene.add(this.mesh.root);
-    this.car = makeCar(spec, this.T); this.mesh.lights(this.L.night ? 1 : 0); this.toStart();
+    this.car = makeCar(spec, this.T); this.mesh.lights(this.L.night ? 1 : 0); this.lamps = 0; this.toStart();
   }
   dropCar() { this.pit?.show(false); this.pit?.dispose(); this.pit = null; this.mesh?.dispose(); }
   setGhost(g) {
@@ -182,11 +185,21 @@ export class Engine {
     { const inside = this.view === 3 && this.mode !== 'menu' && this.mode !== 'finish'; if (inside && !this.pit) this.pit = buildCockpit(M, this.L.ambTop, MAPS[this.mapId].season); if (this.pit) { if (this.pit.group.visible !== inside) { this.pit.show(inside); this.camReset = true; document.body.classList.toggle('kab', inside); } if (inside) this.pit.update(C, dt, C.manual); } }
     this.camera(dt, p, q); this.props.update(dt, this.mode === 'menu' ? null : C);
     const cp = this.cam.position; this.back.position.copy(cp); this.air.material.uniforms.uC.value.copy(cp);
+    if (this.doba) this.daytime(p, q);
     // słońce i cień podążają za autem, przyciągane do texeli
     const L = this.L.sun, s = this.sun, d = (this._d ||= new THREE.Vector3()); this.cam.getWorldDirection(d); const ox = this.mode === 'menu' ? 0 : 30; const tx = p.x + d.x * ox, tz = p.z + d.z * ox, l = Math.hypot(...L), g = (this.box * 2) / this.q.shadow;
     const sv = (this._sv ||= new THREE.Vector3()).set(L[0] / l, L[1] / l, L[2] / l), r = (this._sr ||= new THREE.Vector3()).set(0, 1, 0).cross(sv).normalize(), u = (this._su ||= new THREE.Vector3()).crossVectors(sv, r), a1 = Math.round((tx * r.x + p.y * r.y + tz * r.z) / g) * g, a2 = Math.round((tx * u.x + p.y * u.y + tz * u.z) / g) * g, a3 = tx * sv.x + p.y * sv.y + tz * sv.z;
     s.target.position.set(r.x * a1 + u.x * a2 + sv.x * a3, r.y * a1 + u.y * a2 + sv.y * a3, r.z * a1 + u.z * a2 + sv.z * a3); s.position.copy(s.target.position).addScaledVector(sv, this.sunAt);
     this.post.nearMist(this.car.p); this.terrain.userData.lod(cp), this.houses?.userData.lod(cp), this.fronts?.userData.lod(cp); this.forest.update(this.cam); this.grass.update(this.cam, d); this.stones.update(this.cam, d);
+  }
+
+  // Pora dnia w mieście. Zegar jest wspólny dla wszystkich graczy, a this.hour (0..1) zatrzymuje go na wybranej chwili.
+  daytime(p, q) {
+    const L = this.L, o = this.doba.set(this.hour ?? hour()), D = this.dust.mat.uniforms; this.sun.color.setRGB(...L.sunRGB); this.post.dawn(L); this.shade.step(); this.doba.car(p, (this._bf ||= new THREE.Vector3()).set(0, 0, 1).applyQuaternion(q));
+    D.uSun.value.set(...L.sun); D.uSC.value.set(...L.sunRGB).multiplyScalar(0.2); D.uAm.value.set(...L.ambTop).multiplyScalar(1.25).addScalar(o.lamp * 0.05);
+    this.air.material.uniforms.uK.value.set('#fff0c0').multiplyScalar(1 - 0.96 * o.lamp);
+    const h = Math.round(o.head * 20) / 20; if (h !== this.lamps) { this.lamps = h; this.mesh.lights(h); for (const r of this.rivals.all) r.M.lights?.(h); }
+    if (this.pit && this.pit.dim !== 1 - 0.88 * h) { this.pit.dim = 1 - 0.88 * h; if (this.pit.group.visible) this.pit.show(true); }
   }
 
   camera(dt, p, q) {

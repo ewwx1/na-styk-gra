@@ -77,6 +77,8 @@ export class Post {
         c=mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,c)); float gr=fract(sin(dot(gl_FragCoord.xy+uT*61.7,vec2(12.9898,78.233)))*43758.5453)-.5; gl_FragColor=vec4(c+gr*.006,1.); }`);
   }
   look(L) { this.sun.set(...L.sun); const u = this.mat.uniforms; u.toneMappingExposure.value = L.exposure; u.uSat.value = L.sat; u.uTint.value.set(...L.tint); u.uSunC.value.set(...L.sunRGB).multiplyScalar(1 / 18); }
+  // miasto: pora dnia zmienia się w czasie jazdy
+  dawn(L) { this.sun.set(...L.sun); const u = this.mat.uniforms; u.toneMappingExposure.value = L.exposure; u.uTint.value.set(...L.tint); u.uSunC.value.set(...L.sunRGB).multiplyScalar(1 / 18); u.uMc.value.set(...L.fog); u.uMs.value.set(...L.fogSun); u.uSun.value.set(...L.sun); }
   // płaty mgły dla odcinka; w garażu wyłączone
   // shader zna 6 płatów mgły; na długich odcinkach są to te najbliżej auta
   nearMist(p) { const T = this.mT; if (!T || T.mist.length <= 6 || (this.mN = (this.mN | 0) + 1) % 40) return; const d = (m) => (m.x - p[0]) ** 2 + (m.z - p[2]) ** 2; this.putMist([...T.mist].sort((a, b) => d(a) - d(b)).slice(0, 6)); }

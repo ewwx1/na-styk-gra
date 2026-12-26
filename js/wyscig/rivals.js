@@ -24,7 +24,7 @@ export class Rivals {
     const g = this.g, T = g.T; {
       const p = normalize(o.build), spec = buildSpec({ ...p, name: o.name }), C = makeCar(spec, T), M = buildCar(spec, livery(p), T.winter, p); C.frail = o.frail ?? 1; const [s, d] = T.city ? [T.startS, 0] : slot(T, o.slot); placeCar(C, s, d);
       if (o.bot) for (let i = 0; i < 90; i++) stepCar(C, IDLE, STEP, null);
-      g.scene.add(M.root); M.lights?.(g.L.night ? 1 : 0); this.all.push({ ...o, C, M, drive: o.bot ? makeBot(T, spec, o.bot) : null, pp: [...C.p], pq: [...C.q], fin: 0, lane: d, C0: 0, still: 0, seen: -1, kick: [0, 0, 0], st: null, shown: 0 }); C.lane = d;
+      g.scene.add(M.root); M.lights?.(g.L.night ? 1 : g.lamps || 0); this.all.push({ ...o, C, M, drive: o.bot ? makeBot(T, spec, o.bot) : null, pp: [...C.p], pq: [...C.q], fin: 0, lane: d, C0: 0, still: 0, seen: -1, kick: [0, 0, 0], st: null, shown: 0 }); C.lane = d;
     }
   }
   clear() { for (const r of this.all) { r.M.root.removeFromParent(); r.M.dispose(); } this.all = []; }

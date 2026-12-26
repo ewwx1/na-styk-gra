@@ -1,4 +1,5 @@
 // Tablice z nazwami ulic na rogach skrzyżowań i sygnalizacja świetlna. Nazwy są prawdziwe, z danych mapy.
+import { nightOnly } from './latarnie.js';
 import * as THREE from '../../vendor/three.module.js';
 import { Geo } from '../obraz/geo.js';
 
@@ -37,7 +38,7 @@ const INK = ['#7a1f1a', '#1f3a5a', '#1d4a33', '#26282b', '#6d4a12', '#4a2350', '
 export function shopSigns(T, grp, plates, words) {
   const cv = document.createElement('canvas'), H = 84, R = Math.ceil(words.length / 2); cv.width = 1024; cv.height = 2048; const c = cv.getContext('2d'); c.textAlign = 'center'; c.textBaseline = 'middle';
   words.forEach((w, i) => { const x = (i % 2) * 512, y = Math.floor(i / 2) * H, k = FIX[w] || INK[i % INK.length], light = k === '#ece6d6'; c.fillStyle = k; c.fillRect(x, y, 512, H); c.strokeStyle = light ? '#7a1f1a' : 'rgba(255,255,255,.35)'; c.lineWidth = 3; c.strokeRect(x + 7, y + 7, 498, H - 14); c.fillStyle = light ? '#7a1f1a' : '#f6f1e4'; c.font = `${i % 3 ? 700 : 600} 46px ${i % 4 === 1 ? 'Georgia,serif' : 'Arial,sans-serif'}`; c.fillText(w, x + 256, y + H / 2 + 3, 460); });
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), cells = new Map(); if (R * H > 2048) throw new Error('atlas szyldów za mały');
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const m = nightOnly(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', roughness: 0.6 }), 1.3), cells = new Map(); if (R * H > 2048) throw new Error('atlas szyldów za mały');
   for (const s of plates) { const k = Math.floor(s.x / 220) + ',' + Math.floor(s.z / 220); let g = cells.get(k); if (!g) cells.set(k, (g = { p: [], n: [], u: [] })); const w = 1.75, h = 0.29, u0 = (s.i % 2) / 2 + 0.002, u1 = u0 + 0.496, v1 = 1 - (Math.floor(s.i / 2) * H + 1) / 2048, v0 = v1 - (H - 2) / 2048, P = (a, b) => [s.x - s.tx * a * w, s.y + b * h, s.z - s.tz * a * w]; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { g.p.push(...P(a, b)); g.n.push(s.nx, 0, s.nz); g.u.push(a < 0 ? u0 : u1, b < 0 ? v0 : v1); } }
   for (const g of cells.values()) { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2)); b.computeBoundingSphere(); const o = new THREE.Mesh(b, m); o.receiveShadow = true; o.matrixAutoUpdate = false; o.userData.far = 200; grp.add(o); }
 }

@@ -1,7 +1,7 @@
 // Realistyczny las: gałęzie z atlasu zdjęć, zdjęciowa kora, bliskie drzewa 3D, dalekie jako impostory wypiekane przy starcie.
 import * as THREE from '../../vendor/three.module.js';
 import { hash2, rng, clamp, vnoise } from '../noise.js';
-import { v3s } from './look.js';
+import { DAY, LAMP, lampG, lv } from './look.js';
 
 const CELL = (x, y, w = 1, h = 1) => [x / 4 + 0.002, 1 - (y + h) / 4 + 0.002, (x + w) / 4 - 0.002, 1 - y / 4 - 0.002];   // u0 v0 u1 v1
 const A = { frond: [CELL(0, 0, 2), CELL(2, 0, 2)], pine: [CELL(0, 1), CELL(1, 1)], birch: [CELL(2, 1), CELL(3, 1)], oak: [CELL(0, 2), CELL(1, 2)], bush: CELL(2, 2), fern: CELL(3, 2), grass: [0, 1, 2, 3].map((i) => CELL(i, 3)) };
@@ -149,32 +149,31 @@ export class Forest {
   impostors(lists, uniforms) {
     const G = this.kinds, S = 480, tiles = new Map(), L = this.L, W = this.W;
     lists.forEach((l, t) => { if (t > 3 || !G[t]) return; l.forEach((q, j) => { const key = Math.floor(q.x / S) + ',' + Math.floor(q.z / S); let c = tiles.get(key); if (!c) tiles.set(key, (c = { a: [], b: [], y0: 1e9, y1: -1e9, x: (Math.floor(q.x / S) + 0.5) * S, z: (Math.floor(q.z / S) + 0.5) * S })); const h = 0.86 + hash2(j, t, 6) * 0.3, k = 0.82 + hash2(j, t, 8) * 0.34; c.a.push(q.x, q.y - 0.12, q.z, q.r); c.b.push(G[t].w * q.sc * (0.92 + q.v * 0.2), G[t].h * q.sc * h, t, k); c.y0 = Math.min(c.y0, q.y); c.y1 = Math.max(c.y1, q.y + 24); }); });
-    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: { uC: { value: this.rtC.texture }, uNm: { value: this.rtN.texture }, uCam: { value: new THREE.Vector3() }, uNear: { value: this.near }, uCut: uniforms.uCut },
-      vertexShader: `attribute vec4 aP,aQ; uniform vec3 uCam; uniform float uNear; varying vec2 vU; varying float vR,vK,vH; varying vec3 vFogP;
+    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: { uC: { value: this.rtC.texture }, uNm: { value: this.rtN.texture }, uCam: { value: new THREE.Vector3() }, uNear: { value: this.near }, uCut: uniforms.uCut, uDay: { value: DAY }, uLamp: { value: LAMP } },
+      vertexShader: `attribute vec4 aP,aQ; uniform vec3 uCam; uniform float uNear; varying vec2 vU; varying float vR,vK,vH; varying vec3 vFogP; ${L.live ? lampG + 'varying vec3 vLm;' : ''}
         void main(){ vec3 d=cameraPosition-aP.xyz; vec2 c=normalize(d.xz); float dn=length(uCam.xz-aP.xz); float hide=step(dn,uNear); vec3 r=vec3(c.y,0.,-c.x); float ang=atan(c.x,c.y)-aP.w; float k=mod(floor(ang/6.2831853*8.+.5),8.); vR=aP.w; vK=aQ.w; vH=position.y;
-          vec3 p=aP.xyz+r*position.x*aQ.x+vec3(0.,position.y*aQ.y,0.); vU=vec2((k+clamp(position.x+.5,.01,.99))/8.,(aQ.z+clamp(position.y,.004,.996))/4.); vec4 mv=viewMatrix*vec4(p,1.); vFogP=mv.xyz; gl_Position=projectionMatrix*mv; if(hide>.5) gl_Position=vec4(2.,2.,2.,1.); }`,
-      fragmentShader: `uniform sampler2D uC,uNm; uniform float uCut; varying vec2 vU; varying float vR,vK,vH;
+          vec3 p=aP.xyz+r*position.x*aQ.x+vec3(0.,position.y*aQ.y,0.); vU=vec2((k+clamp(position.x+.5,.01,.99))/8.,(aQ.z+clamp(position.y,.004,.996))/4.); vec4 mv=viewMatrix*vec4(p,1.); vFogP=mv.xyz; ${L.live ? 'vLm=lampAt(aP.xz).rgb*uDay[0].w*1.3;' : ''} gl_Position=projectionMatrix*mv; if(hide>.5) gl_Position=vec4(2.,2.,2.,1.); }`,
+      fragmentShader: `uniform sampler2D uC,uNm; uniform float uCut; varying vec2 vU; varying float vR,vK,vH; ${L.live ? 'varying vec3 vLm;' : ''}
         #define USE_FOG
         ${THREE.ShaderChunk.fog_pars_fragment}
         #define SH ${W ? '.80' : '.50'}
         void main(){ vec4 t=texture2D(uC,vU); vec2 dx=dFdx(vU*2048.),dy=dFdy(vU*2048.); float lod=.5*log2(max(dot(dx,dx),dot(dy,dy))); float a=t.a*(1.+max(0.,lod)*.22); a=clamp((a-.45)/max(fwidth(a),.08)+.5,0.,1.); if(a<uCut) discard;
-          vec3 al=t.rgb*t.rgb/max(t.a*t.a,.2); vec3 n=texture2D(uNm,vU).rgb*2.-1.; float s=sin(vR),c=cos(vR); n=normalize(vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c)); vec3 S=${v3s(L.sun)}; vec3 v=normalize((vec4(vFogP,0.)*viewMatrix).xyz);
-          float nl=dot(n,S); float sh=mix(.12,1.,smoothstep(.15,.85,vH))*SH; float dif=max(0.,nl*.88+.12)*.318; float tr=pow(max(0.,dot(v,S)),3.)*.16+max(0.,-nl)*.05; vec3 amb=mix(${v3s(L.ambBot)},${v3s(L.ambTop)},n.y*.5+.5)*mix(.45,${W ? '1.05' : '.95'},vH);
-          vec3 col=al*vK*(${v3s(L.sunRGB)}*(dif+tr${W ? '*.3' : ''})*sh+amb); gl_FragColor=vec4(airLight(col,vFogP),uCut>.2?1.:a); }` });
+          vec3 al=t.rgb*t.rgb/max(t.a*t.a,.2); vec3 n=texture2D(uNm,vU).rgb*2.-1.; float s=sin(vR),c=cos(vR); n=normalize(vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c)); vec3 S=${lv(L, 'sun')}; vec3 v=normalize((vec4(vFogP,0.)*viewMatrix).xyz);
+          float nl=dot(n,S); float sh=mix(.12,1.,smoothstep(.15,.85,vH))*SH; float dif=max(0.,nl*.88+.12)*.318; float tr=pow(max(0.,dot(v,S)),3.)*.16+max(0.,-nl)*.05; vec3 amb=mix(${lv(L, 'ambBot')},${lv(L, 'ambTop')},n.y*.5+.5)*mix(.45,${W ? '1.05' : '.95'},vH);
+          vec3 col=al*vK*(${lv(L, 'sunRGB')}*(dif+tr${W ? '*.3' : ''})*sh+amb${L.live ? '+vLm*(1.15-.75*vH)' : ''}); gl_FragColor=vec4(airLight(col,vFogP),uCut>.2?1.:a); }` });
     const o = new THREE.Group(); o.material = m;
     for (const c of tiles.values()) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(c.a), 4)); g.setAttribute('aQ', new THREE.InstancedBufferAttribute(new Float32Array(c.b), 4)); g.instanceCount = c.a.length / 4; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.x, (c.y0 + c.y1) / 2, c.z), Math.hypot(S * 0.71 + 6, (c.y1 - c.y0) / 2)); const q = new THREE.Mesh(g, m); q.matrixAutoUpdate = false; o.add(q); }
     return o;
   }
   // cień całego lasu rzucony na grunt, wypiekany raz do tekstury mapy
-  bakeShadow(r, field, size = 4096) {
+  bakeShadow(r, field, size = 4096, keep = false) {
     const lists = this.lists, G = this.kinds, F = field.userData; let n = 0; lists.forEach((l, t) => { if (t < 4 && G[t]) n += l.length; }); const a = new Float32Array(n * 4), b = new Float32Array(n * 2); let i = 0; lists.forEach((l, t) => { if (t > 3 || !G[t]) return; l.forEach((q, j) => { a.set([q.x, q.z, G[t].w * q.sc, G[t].h * q.sc * (0.86 + hash2(j, t, 6) * 0.3)], i * 4); b.set([t, q.r], i * 2); i++; }); });
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aQ', new THREE.InstancedBufferAttribute(b, 2)); g.instanceCount = n;
-    const S = this.L.sun, l = Math.hypot(S[0], S[2]), dir = [-S[0] / l, -S[2] / l], cot = l / S[1];
-    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, uniforms: { uC: { value: this.rtC.texture }, uM: { value: F.min }, uZ: { value: F.size } },
-      vertexShader: `attribute vec4 aP; attribute vec2 aQ; uniform vec2 uM,uZ; varying vec2 u; varying float h; void main(){ vec2 d=vec2(${dir[0].toFixed(5)},${dir[1].toFixed(5)}), r=vec2(d.y,-d.x); vec2 p=aP.xy+r*position.x*aP.z+d*position.y*aP.w*${cot.toFixed(4)}; float an=atan(-d.x,-d.y)-aQ.y; float k=mod(floor(an/6.2831853*8.+.5),8.); u=vec2((k+clamp(position.x+.5,.01,.99))/8.,(aQ.x+position.y)/4.); h=position.y; gl_Position=vec4((p-uM)/uZ*2.-1.,0.,1.); }`,
+    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, uniforms: { uS: { value: sunRay(this.L.sun) }, uC: { value: this.rtC.texture }, uM: { value: F.min }, uZ: { value: F.size } },
+      vertexShader: `attribute vec4 aP; attribute vec2 aQ; uniform vec2 uM,uZ; uniform vec3 uS; varying vec2 u; varying float h; void main(){ vec2 d=uS.xy, r=vec2(d.y,-d.x); vec2 p=aP.xy+r*position.x*aP.z+d*position.y*aP.w*uS.z; float an=atan(-d.x,-d.y)-aQ.y; float k=mod(floor(an/6.2831853*8.+.5),8.); u=vec2((k+clamp(position.x+.5,.01,.99))/8.,(aQ.x+position.y)/4.); h=position.y; gl_Position=vec4((p-uM)/uZ*2.-1.,0.,1.); }`,
       fragmentShader: 'uniform sampler2D uC; varying vec2 u; varying float h; void main(){ float a=texture2D(uC,u).a; float s=1.-min(1.,a*1.35)*.86; gl_FragColor=vec4(s,s,s,1.); }' });
     const rt = new THREE.WebGLRenderTarget(size, size, { type: THREE.UnsignedByteType, format: THREE.RedFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, anisotropy: 4 }), sc = new THREE.Scene(), o = new THREE.Mesh(g, m), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); o.frustumCulled = false; sc.add(o);
-    const oc = r.getClearColor(new THREE.Color()), oa = r.getClearAlpha(); r.setClearColor(0xffffff, 1); r.setRenderTarget(rt); r.clear(); r.render(sc, cam); r.setRenderTarget(null); r.setClearColor(oc, oa); g.dispose(); m.dispose(); this.rtS = rt; return rt.texture;
+    const oc = r.getClearColor(new THREE.Color()), oa = r.getClearAlpha(); r.setClearColor(0xffffff, 1); r.setRenderTarget(rt); r.clear(); r.render(sc, cam); r.setRenderTarget(null); r.setClearColor(oc, oa); if (keep) this.shade = { g, m, n, a, b }; else { g.dispose(); m.dispose(); } this.rtS = rt; return rt.texture;
   }
   update(cam, force) {
     const p = cam.position, d = cam.getWorldDirection(this._d ||= new THREE.Vector3()); if (!force && this.last && Math.hypot(p.x - this.last[0], p.z - this.last[1]) < 4 && d.x * this.last[2] + d.z * this.last[3] > 0.997) return;
@@ -184,11 +183,13 @@ export class Forest {
       for (const k of s.ms) { k.count = a; k.visible = a > 0; } total += a; s.im.clearUpdateRanges(); s.ic.clearUpdateRanges(); s.im.addUpdateRange(0, a * 16); s.ic.addUpdateRange(0, a * 3); s.im.needsUpdate = s.ic.needsUpdate = true; }
     this.total = total;
   }
-  dispose() { this.rtC.dispose(); this.rtN.dispose(); this.rtS?.dispose(); this.depth.dispose(); for (const g of this.kinds) if (g) { g.bark.dispose(); g.leaf?.dispose(); } }
+  dispose() { this.rtC.dispose(); this.rtN.dispose(); this.rtS?.dispose(); this.shade?.g.dispose(); this.shade?.m.dispose(); this.depth.dispose(); for (const g of this.kinds) if (g) { g.bark.dispose(); g.leaf?.dispose(); } }
 }
 // światło przechodzące przez liście i kompensacja alfy w mipmapach
 // Bez MSAA przezroczystość liścia nie zamienia się w pokrycie próbek, a w obrazie zostawałaby udawana maska własnego auta: listek albo jest, albo go nie ma
 const solid = (s, uCut) => { s.uniforms.uCut = uCut; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uCut;').replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if(uCut>.2){ if(diffuseColor.a<.5) discard; diffuseColor.a=1.; }'); };
+// kierunek cienia na płaskim gruncie i jego długość na metr wysokości
+export const sunRay = (S, v = new THREE.Vector3()) => { const l = Math.hypot(S[0], S[2]) || 1e-6; return v.set(-S[0] / l, -S[2] / l, l / S[1]); };
 export function leafLight(s, L, W, far = false) {
   s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n { vec2 dx=dFdx(vMapUv*2048.),dy=dFdy(vMapUv*2048.); diffuseColor.a*=1.+max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))))*.13; }${far ? '' : `\n { vec3 P=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz; float cn=sin(P.x*2.9+sin(P.y*2.3+P.z)*1.4)*sin(P.y*3.3+sin(P.z*2.6)*1.3)*sin(P.z*3.1+sin(P.x*2.2+P.y)*1.5); float ck=clamp(.92+cn*.62,.42,1.5); diffuseColor.rgb*=ck; }`}`)
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n { vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))); normal=normalize(vNormal); fn*=sign(dot(fn,normal)+1e-4); normal=normalize(normal+fn*.55); nonPerturbedNormal=normal; }')
