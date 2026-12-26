@@ -70,7 +70,7 @@ export class City {
   // przeniesienie auta w miejsce z mapy: od razu na start odcinka albo na skraj strefy
   travel(id) {
     const g = this.g, R = this.R, T = g.T; $('panel').hidden = true; g.mode = 'race'; g.acc = 0; g.tutor.event('travel'); if (R.runs.some((r) => r.id === id)) return this.begin(id); const z = R.zones.find((q) => q.id === id); if (!z) return; R.quit(); let bi = 0, bd = 1e9; for (let i = 0; i < T.n; i += 3) { const d = Math.abs(Math.hypot(T.x[i] - z.x, T.z[i] - z.z) - z.r - 14); if (d < bd && T.w[i] > 3.6 && !T.hov[i] && T.surf[i] !== 0) { bd = d; bi = i; } }
-    R.reset(); this.show(null); T.layer(1e9); const C = g.car, inn = (z.x - T.x[bi]) * Math.sin(T.h[bi]) + (z.z - T.z[bi]) * Math.cos(T.h[bi]) < 0; C.idx = bi; C.p = [T.x[bi], T.y[bi] + 1, T.z[bi]]; C.R[2] = Math.sin(T.h[bi]) * (inn ? -1 : 1); C.R[8] = Math.cos(T.h[bi]) * (inn ? -1 : 1); R.home(C); g.save(); g.camReset = true; this.end();
+    R.reset(); this.show(null); const C = g.car, inn = (z.x - T.x[bi]) * Math.sin(T.h[bi]) + (z.z - T.z[bi]) * Math.cos(T.h[bi]) < 0; C.idx = bi; C.p = [T.x[bi], T.y[bi] + 1, T.z[bi]]; C.R[2] = Math.sin(T.h[bi]) * (inn ? -1 : 1); C.R[8] = Math.cos(T.h[bi]) * (inn ? -1 : 1); R.home(C); g.save(); g.camReset = true; this.end();
   }
 
   hud(dt) {

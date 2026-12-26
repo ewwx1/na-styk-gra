@@ -20,9 +20,9 @@ export class Roam {
   home(C) {
     const { T, run } = this; let i = C.idx, back = false; if (run) { i = run.path[run.at]; const j = run.path[Math.min(run.path.length - 1, run.at + 1)]; back = j < i; run.pen += RESET; }
     else { if (!(i >= 0)) { let bd = 1e18; for (let q = 0; q < T.n; q += 4) { const d = (T.x[q] - C.p[0]) ** 2 + (T.z[q] - C.p[2]) ** 2; if (d < bd) { bd = d; i = q; } } } back = C.R[2] * Math.sin(T.h[i]) + C.R[8] * Math.cos(T.h[i]) < 0; }
-    T.layer(run ? 1e9 : C.p[1] + 3); placeCar(C, i, 0, 0, back); this.pts = this.time = this.bad = this.out = 0; this.mult = 1;
+    T.layer(run ? T.y[i] + 2 : C.p[1] + 3); placeCar(C, i, 0, 0, back); this.pts = this.time = this.bad = this.out = 0; this.mult = 1;
   }
-  begin(id, C) { const r = this.runs.find((q) => q.id === id); this.reset(); this.run = { r, path: r.path, at: 3, t: 0, pen: 0, gate: 0, off: 0 }; this.T.layer(1e9); placeCar(C, r.path[3], 0, 0, r.path[4] < r.path[3]); return r; }
+  begin(id, C) { const r = this.runs.find((q) => q.id === id); this.reset(); this.run = { r, path: r.path, at: 3, t: 0, pen: 0, gate: 0, off: 0 }; this.T.layer(this.T.y[r.path[3]] + 2); placeCar(C, r.path[3], 0, 0, r.path[4] < r.path[3]); return r; }
   quit() { this.run = null; }
 
   step(C, race, dt) {

@@ -386,18 +386,22 @@ function collide(C, world) {
 }
 
 // Ściany domów i poręcze mostów: odcinek z normalną na zewnątrz. Liczy się róg auta, który wszedł najgłębiej.
+// Ściana sięga 3 m w głąb, więc róg, który minął jej koniec, bywa od razu głęboko: wtedy auto wychodzi stopniowo, a nie jednym skokiem w bok.
+const DEEP = 0.7, EASE = 0.05;
 function hitWalls(C, world) {
   const { p, v, w, R } = C, m = C.spec.m, Iy = C.spec.inertia[1], fl = Math.hypot(R[2], R[8]) || 1, fx = R[2] / fl, fz = R[8] / fl, hw = C.spec.W / 2, hl = C.spec.L / 2;
-  world.walls(p[0], p[2], (o) => {
+  let shallow = false; const hit = (o, late) => {
     if (p[1] < o.y0 || p[1] > o.y1 || (p[0] - o.ax) * o.nx + (p[2] - o.az) * o.nz < -1) return; let pen = 0, lx = 0, lz = 0;
     for (const [a, b] of CORNER) { const rx = fz * a * hw + fx * b * hl, rz = -fx * a * hw + fz * b * hl, dx = p[0] + rx - o.ax, dz = p[2] + rz - o.az, d = dx * o.nx + dz * o.nz, t = dx * o.tx + dz * o.tz; if (d < pen && d > -3 && t >= 0 && t <= o.len) { pen = d; lx = a * hw; lz = b * hl; } }
-    if (!pen) return; const rx = fz * lx + fx * lz, rz = -fx * lx + fz * lz, { nx, nz } = o; p[0] -= nx * pen; p[2] -= nz * pen;
+    if (!pen) return; if (pen < -DEEP) { if (!late) { (deep ||= []).push(o); return; } if (shallow) return; pen = -EASE; } else shallow = true;
+    const rx = fz * lx + fx * lz, rz = -fx * lx + fz * lz, { nx, nz } = o; p[0] -= nx * pen; p[2] -= nz * pen;
     const cx = v[0] + w[1] * rz, cz = v[2] - w[1] * rx, vn = cx * nx + cz * nz; if (vn >= 0) return;
     const rn = rz * nx - rx * nz, soft = o.kind === 'rail' || o.kind === 'soft', j = (-(1 + (soft ? 0.25 : 0.14)) * vn) / (1 / m + (rn * rn) / Iy);
     v[0] += (j * nx) / m; v[2] += (j * nz) / m; w[1] += (rn * j * 0.6) / Iy;
     const vt = cx * o.tx + cz * o.tz, jt = clamp(-vt * m * 0.4, -0.14 * j, 0.14 * j); v[0] += (jt * o.tx) / m; v[2] += (jt * o.tz) / m;
     const f = Math.min(1, -vn / 12), dv = j / m; if (dv > 2.4) { hurt(C, lx, lz, dv * (soft ? 0.6 : 0.85)); (C.dents ||= []).push({ x: lx, z: lz, k: clamp(dv / 13, 0, 1), dir: [nx, nz] }); }
     if (f > 0.03 && f > C.hit * 0.8) { C.hit = f; C.hitX = -Math.sign(lx); C.hitAt = [p[0] + rx, p[1], p[2] + rz]; C.hitNew = f; C.hitKind = o.kind === 'rock' ? 'rock' : 'car'; }
-  });
+  };
+  let deep = null; world.walls(p[0], p[2], hit); if (deep) for (const o of deep) hit(o, true);
 }
 const CORNER = [[1, 1], [-1, 1], [1, -1], [-1, -1]];

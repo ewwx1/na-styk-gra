@@ -10,7 +10,7 @@
 
 :root{color-scheme:dark;
   --bg:#17191c;--card:#24272c;--fill:#32363d;--fill2:#40454e;--ink:#f5f4ef;--mut:#b9bbbd;--line:rgb(255 255 255/.1);
-  --acc:#ffd21a;--acch:#ffe066;--on:#14130f;--sel:#3a3f47;--ok:#7fd18b;--bad:#ff8f78;
+  --acc:#ffd21a;--acch:#ffe066;--on:#14130f;--sel:#3a3f47;--ok:#7fd18b;--bad:#ff8f78;--warn:#ffb454;
   --gold:#ffd21a;--silver:#cfd2d6;--bronze:#e0a273;--nm:#6cb2ee;--l:#e8551c;--r:#1c84d6;
   /* wskaźniki i podpisy na obrazie gry */
   --h:rgb(23 25 28/.92);--h2:rgb(255 255 255/.18);--hi:#fff;--hm:#d6d2c4;--ha:#ffd21a;--hx:#b3200e;

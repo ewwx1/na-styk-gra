@@ -7,7 +7,7 @@ export class Input {
   constructor(act) {
     this.k = {}; this.st = 0; this.act = act; this.pb = {}; this.pad = false;
     addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || /SELECT|INPUT/.test(e.target.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || /SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return;
       const a = K[e.code]; if (a) { if (act('driving') || e.code.startsWith('Arrow') || e.code === 'Space') { if (act('driving')) e.preventDefault(); } this.k[a] = 1; return; }
       if (e.code === 'KeyE' || e.code === 'Enter') this.k.over = 1; if (e.repeat) return; const m = { KeyR: 'reset', KeyT: 'cockpit', KeyK: 'cam', KeyC: 'down', KeyV: 'up', KeyG: 'auto', KeyE: 'use', KeyH: 'hood', KeyP: 'pause', Escape: 'pause', KeyM: 'map', KeyF: 'fps', KeyN: 'mute', Backspace: 'restart' }[e.code]; if (m) { if (m === 'restart') e.preventDefault(); act(m); }
     });
