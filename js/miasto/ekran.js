@@ -18,7 +18,7 @@ export class City {
   beams() {
     this.trace();
     const P = this.g.props, R = this.R; for (const b of P.beams.values()) b.visible = false; if (R.run) return this.aim();
-    for (const r of R.runs) P.beam(r.id, r.x, r.y, r.z, 6, 42, '#ffb400'); for (const z of R.zones) P.beam(z.id, z.x, z.y, z.z, z.r, 2.2, '#ff4d1a'); const d = R.door; P.beam('garage', d.x, d.y, d.z, 3.4, 26, '#39d98a').visible = this.gate = R.left;
+    for (const r of R.runs) P.beam(r.id, r.x, r.y, r.z, 6, 42, '#ffb400'); for (const z of R.zones) P.ring(z.id, z.x, z.z, z.r, '#ff6a1f'); const d = R.door; P.beam('garage', d.x, d.y, d.z, 3.4, 26, '#39d98a').visible = this.gate = R.left;
   }
   // zielony ślad żyje tak długo jak odcinek
   trace() { const run = this.R.run; if (this.trail && this.trail.run === run) return; this.trail?.dispose(); this.trail = null; if (!run) return; this.trail = new Trail(this.g.T, run.path); this.trail.run = run; this.g.props.group.add(this.trail.mesh); this.trail.update(run.at, 0); }
