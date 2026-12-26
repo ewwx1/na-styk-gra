@@ -198,7 +198,7 @@ const inp = new Input((a) => {
   if (ui !== 'race') return; if (a === 'reset') g.reset(); if (a === 'cam') view(g.view === 3 ? S.ext : (g.view + 1) % 3); if (a === 'views') view((g.view + 1) % 4); if (a === 'cockpit') view(g.view === 3 ? S.ext : 3);
   if (a === 'auto') { gearbox(!S.man); toast(S.man ? 'Skrzynia ręczna: C w dół, V w górę' : 'Skrzynia automatyczna'); } if (a === 'up' || a === 'down') shift(a === 'up' ? 1 : -1); if (a === 'restart') again();
 });
-g.input = (C, dt) => { const i = inp.read(C, dt); C.revs = i.gas; tutor.see(i); const l = LEVELS[S.lvl]; if (l.follow) i.key = i.steer; i.steer = assistSteer(C, i.steer, l); return g.mode === 'race' ? assistBrake(C, i, prof, l.brake) : i; };
+g.input = (C, dt) => { const i = inp.read(C, dt); i.me = 1; C.revs = i.gas; tutor.see(i); const l = LEVELS[S.lvl]; if (l.follow) i.key = i.steer; i.steer = assistSteer(C, i.steer, l); return g.mode === 'race' ? assistBrake(C, i, prof, l.brake) : i; };
 let prof = null; function helper() { prof = LEVELS[S.lvl].brake && g.T && !g.roam ? speedProfile(g.T, g.car.spec) : null; }
 const view = (v) => { g.view = S.view = v; if (v < 3) S.ext = v; keep(); };
 const gearbox = (on) => { S.man = g.stick = on; $('tu').hidden = $('td').hidden = !on; keep(); };

@@ -17,6 +17,15 @@ export const TUNE = {
   driveOver: 1.1, driveUnder: 0.75, driveSlide: 0.4, bind: 0.12,
   // wyważenie: jak przesunięcie masy względem fabryki zmienia obrót auta, dozwolony kąt boku i różnicę między skrętem w lewo i w prawo
   massTurn: 1.8, massSlide: 1.4, massSide: 1.6,
+  // drift 4x4 po ręcznym: gra pamięta stuknięcie przez tyle sekund, a w drifcie przednia oś oddaje taką część ciągu, żeby nie wyciągała auta z łuku
+  yank: 0.7, yankFree: 0.8,
+  // ustawienia do driftu (garaz/drift.js): każde liczy się od wartości fabrycznej, więc przy zerze nic nie zmienia
+  setAngle: 0.7,                   // ile kąta boku daje radian dodatkowego skrętu kół
+  setHand: 0.42,                   // o ile głębiej (albo płycej) ręczny rzuca tyłem na wejściu [rad]; po sekundzie zostaje kąt z kierownicy
+  setAir: 0.1, setWide: 0.34, setAirPush: 0.09, setAirSlide: 0.14, // twardsze tylne opony (+1 = najwyższe ciśnienie): mniej trzymania, szerszy łuk, mniejsza strata prędkości, większy bok pod gazem
+  setCaster: 2.4,                  // wyprzedzenie osi: przy największym auto prostuje się tyle razy szybciej, przy najmniejszym tyle razy wolniej
+  setHang: 0.95,                   // przy najmniejszym wyprzedzeniu auto jedzie bokiem jeszcze tyle sekund po puszczeniu skrętu, jeśli gracz trzyma gaz
+  setGas: 1.8,                     // blokada tylnego dyferencjału: czas do zerwania tyłu samym gazem [s]
   slide: 0.1, slideGas: 0.24, slideHand: 0.42,   // dozwolony kąt boku: bazowy, pod gazem, na ręcznym [rad]
 };
 export const surfPeak = (T, surf) => (surf === 1 ? TUNE.peakIce : TUNE.peak);
@@ -28,7 +37,7 @@ export function makeCar(spec, track) {
   const C = {
     spec, track,
     p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0], w: [0, 0, 0],
-    steer: 0, gear: 1, want: 0, manual: false, rpm: spec.idle, shift: 0, boost: 0, nm: 0, throttle: 0, brakeIn: 0, hand: 0, over: 0, drift: 0, driftDir: 0,
+    steer: 0, gear: 1, want: 0, manual: false, rpm: spec.idle, shift: 0, boost: 0, nm: 0, throttle: 0, brakeIn: 0, hand: 0, over: 0, drift: 0, driftDir: 0, yank: 0, lean: 0, kick: 0, bite: 0,
     speed: 0, fwd: 0, slip: 0, spin: 0, air: 0, airTime: 0, landing: 0, hit: 0, hitX: 0, wet: 0, bal: 0,
     s: 0, d: 0, hint: -1, surf: 0,
     wheels: [
@@ -54,7 +63,7 @@ export function placeCar(C, s, d = 0, speed = 0, back = false) {
   const l = [u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]];
   C.q = mat2q(l, u, f);
   C.v = [f[0] * speed, f[1] * speed, f[2] * speed]; C.w = [0, 0, 0];
-  C.steer = 0; C.gear = 1; C.want = 0; C.rpm = sp.idle; C.shift = 0; C.boost = 0; C.press = 0; C.air = 0; C.airTime = 0; C.hint = -1; C.throttle = 0; C.stun = 0; C.drift = 0; C.bal = 0;
+  C.steer = 0; C.gear = 1; C.want = 0; C.rpm = sp.idle; C.shift = 0; C.boost = 0; C.press = 0; C.air = 0; C.airTime = 0; C.hint = -1; C.throttle = 0; C.stun = 0; C.drift = 0; C.yank = C.kick = C.bite = C.lean = 0; C.bal = 0;
   for (const w of C.wheels) { w.cap = sp.m * G / 4; w.use = 0; w.comp = w.prev = 0.1; w.omega = speed / sp.wheelR; w.slip = 0; }
   rot(C);
 }
@@ -86,7 +95,7 @@ export function splitDrive(Fe, front, lock, capF, capR, out) {
   }
   out.f = f; out.r = r; return out;
 }
-const DS = { f: 0, r: 0 };
+const DS = { f: 0, r: 0 }, NODRIFT = { angle: 0, hand: 1, air: 0, caster: 0, diff: 0 };
 
 // charakterystyka opony na luźnej nawierzchni: szczyt przy ok. 11 stopniach, łagodny spadek
 function tyre(alpha, peak) {
@@ -105,7 +114,7 @@ export const GRIP = (T, surf) => (surf === 1 ? 0.8 : surf === 2 ? 1.05 : surf ==
 // in: { gas 0..1, brake 0..1, steer -1..1 (+ prawo), hand 0/1 }
 export function stepCar(C, inp, dt, world) {
   C.track.layer?.(C.p[1]);   // na mapie miasta: most czy ulica pod nim
-  const sp = C.spec, T = C.track, R = C.R, p = C.p, v = C.v, w = C.w, m = sp.m, fx0 = C.fx;
+  const sp = C.spec, ds = sp.drift || NODRIFT, T = C.track, R = C.R, p = C.p, v = C.v, w = C.w, m = sp.m, fx0 = C.fx;
   const lx = R[0], ly = R[3], lz = R[6], ux = R[1], uy = R[4], uz = R[7], fx = R[2], fy = R[5], fz = R[8];
   const vF = v[0] * fx + v[1] * fy + v[2] * fz, vL = v[0] * lx + v[1] * ly + v[2] * lz;
   const sv = Math.hypot(v[0], v[1], v[2]);
@@ -119,7 +128,7 @@ export function stepCar(C, inp, dt, world) {
   const dirF = Math.atan2(-(vL + wy0 * za), Math.max(2, vF));
   const pk = surfPeak(T, C.surf) * 1.12;
   const fast = smooth(4.5, 10, vF);
-  const want = clamp(lerp(inp.steer * lim, dirF * Math.max(Math.abs(inp.steer), lerp(0.3, 0.92, smooth(0.1, 0.34, Math.abs(C.beta)))) + inp.steer * pk, fast * (1 - 0.85 * C.stun)), -0.68, 0.68);
+  const want = clamp(lerp(inp.steer * lim, dirF * Math.max(Math.abs(inp.steer), lerp(0.3, 0.92, smooth(0.1, 0.34, Math.abs(C.beta)))) + inp.steer * pk, fast * (1 - 0.85 * C.stun)), -0.68 - ds.angle, 0.68 + ds.angle);
   const rate = 7.5 * dt;
   C.steer += clamp(want + fx0.pull - C.steer, -rate, rate); C.stun = Math.max(0, C.stun - dt * 1.1);
 
@@ -130,8 +139,17 @@ export function stepCar(C, inp, dt, world) {
 
   // --- drift ---
   const key = inp.key ?? inp.steer; // sam klawisz gracza, bez poprawki ułatwień
-  if (inp.hand && Math.abs(key) > 0.2 && vF > 7 && C.on > 2) { if (C.drift < 0.3) C.driftDir = Math.sign(key); C.drift = Math.min(1, C.drift + dt * 6); }
-  else if (C.drift > 0) { const into = key * C.driftDir, keep = into > 0.15 && gas > 0.15 && brake < 0.5 && vF > 5 && C.stun < 0.2; C.drift = keep ? Math.min(1, C.drift + dt * 3) : Math.max(0, C.drift - dt * (into < -0.3 || brake > 0.5 ? 4 : 2.4)); }
+  // spięty tylny most zrywa oba koła naraz, więc pełny gaz i pełny skręt wystarczą zamiast ręcznego; tylko dla klawisza gracza, boty jadą swoim torem
+  C.kick = ds.diff > 0 && inp.me && Math.abs(key) > 0.8 && gas > 0.6 && brake < 0.1 && vF > 7 && vF < 34 && C.on > 2 && C.drift < 0.3 ? C.kick + dt : 0;
+  const kick = C.kick > TUNE.setGas * (1.2 - ds.diff);
+  // 4x4: ręczny chwilę przed skrętem też zaczyna drift, a odpuszczony na moment gaz go nie kończy
+  C.yank = inp.hand && sp.front > 0 && vF > 7 ? TUNE.yank : Math.max(0, C.yank - dt); const fresh = C.yank > 0;
+  const enter = (inp.hand || kick || (fresh && key * (C.drift < 0.3 ? Math.sign(key) : C.driftDir) > 0.4 && C.drift < 1 && brake < 0.5)) && Math.abs(key) > 0.2 && vF > 7 && C.on > 2;
+  if (enter) { if (C.drift < 0.3) C.driftDir = Math.sign(key); C.drift = Math.min(1, kick ? Math.max(C.drift, 0.3) : C.drift + dt * 6 * ds.hand * ds.hand); }
+  // lean: skręt w stronę driftu; przy małym wyprzedzeniu koła nie wracają same, więc opada z opóźnieniem, a kontra kończy go od razu
+  const push = key * C.driftDir; C.lean = ds.caster < 0 && C.drift > 0 && push > -0.3 && gas > 0.15 && brake < 0.5 ? Math.max(push, Math.min(1, C.lean) - dt / (-TUNE.setHang * ds.caster)) : push;
+  if (C.drift > 0 && !enter) { const into = C.lean, keep = into > 0.15 && (gas > 0.15 || fresh) && brake < 0.5 && vF > 5 && C.stun < 0.2; C.drift = keep ? Math.min(1, C.drift + dt * 3) : Math.max(0, C.drift - dt * (into < -0.3 || brake > 0.5 ? 4 : 2.4 * TUNE.setCaster ** ds.caster)); }
+  C.bite = inp.hand && C.drift > 0 ? ds.hand - 1 : Math.abs(C.bite) < 0.01 ? 0 : C.bite * (1 - 1.8 * dt);
   const dr = C.drift;
 
   // --- skrzynia ---
@@ -161,7 +179,7 @@ export function stepCar(C, inp, dt, world) {
   else if (gas < 0.05 && Math.abs(vF) > 1) Fe = -Math.sign(vF) * m * (C.manual ? 0.4 + 1.5 * Math.min(1.1, rn) ** 2 : 0.55); // na ręcznej silnik hamuje tym mocniej, im niższy bieg
 
   // ręczny rozpina centralne sprzęgło, żeby blokował tylko tył
-  const lock = inp.hand ? 0 : sp.lock ?? 0, Wh = C.wheels; splitDrive(Fe, sp.front, lock, Wh[0].cap + Wh[1].cap, Wh[2].cap + Wh[3].cap, DS);
+  const lock = inp.hand ? 0 : sp.lock ?? 0, Wh = C.wheels; splitDrive(Fe, sp.front, lock, Wh[0].cap + Wh[1].cap, Wh[2].cap + Wh[3].cap, DS); if (dr > 0 && Fe > 0) DS.f *= 1 - TUNE.yankFree * dr * smooth(9, 24, sv);
 
   // --- siły ---
   let Fx = 0, Fy = -m * G, Fz = 0, tx = 0, ty = 0, tz = 0;
@@ -207,14 +225,14 @@ export function stepCar(C, inp, dt, world) {
     const ex = dy * nrm.z - dz * nrm.y, ey = dz * nrm.x - dx * nrm.z, ez = dx * nrm.y - dy * nrm.x;
     const vlon = cvx * dx + cvy * dy + cvz * dz, vlat = cvx * ex + cvy * ey + cvz * ez;
 
-    let mu = GRIP(T, W.surf) * TYRE(C, W.surf) * sp.grip * (W.front ? 1.02 : sp.rearBias * (1 - 0.3 * C.stun)) * fx0.w[(W.front ? 0 : 2) + (W.x > 0 ? 0 : 1)];
+    let mu = GRIP(T, W.surf) * TYRE(C, W.surf) * sp.grip * (W.front ? 1.02 : sp.rearBias * (1 - TUNE.setAir * ds.air) * (1 - 0.3 * C.stun)) * fx0.w[(W.front ? 0 : 2) + (W.x > 0 ? 0 : 1)];
     mu *= 1 - 0.09 * clamp(N / (m * G * 0.25) - 1, 0, 1.6);      // wrażliwość na obciążenie
     const Fm = mu * N;
     // wzdłuż
     let Fl = 0;
     const share = W.front ? sp.front : 1 - sp.front; Fl += (W.front ? DS.f : DS.r) * 0.5; W.cap = Fm * (sp.drvLim ?? 0.94);
     const bk = brake * !reverse * m * G * 1.2 * sp.brake * (W.front ? 0.31 : 0.19);
-    const hb = inp.hand && !W.front ? m * G * 0.2 : 0;
+    const hb = inp.hand && !W.front ? m * G * 0.2 * ds.hand : 0;
     const stop = Math.min(bk + hb, (Math.abs(vlon) * m * 0.25) / dt * 0.6);
     Fl -= Math.sign(vlon) * stop;
     let sat = 0;
@@ -224,7 +242,7 @@ export function stepCar(C, inp, dt, world) {
     const alpha = Math.atan2(vlat, Math.max(Math.abs(vlon), 2.6));
     const peak = surfPeak(T, W.surf);
     let latCap = Math.sqrt(1 - (Fl / (Fm + 1)) ** 2 * (Fl > 0 ? 0.6 : 0.6));
-    if (inp.hand && !W.front) latCap *= 0.46;
+    if (inp.hand && !W.front) latCap *= 0.46 ** ds.hand;
     let Fs = -tyre(alpha, peak) * Fm * latCap;
     const cap = (Math.abs(vlat) * m * 0.25) / dt * 0.5;            // nie odwracaj znaku poślizgu w jednym kroku
     Fs = clamp(Fs, -cap, cap);
@@ -262,16 +280,16 @@ export function stepCar(C, inp, dt, world) {
   if (on >= 2) {
     // regulator obrotu: kierownica zadaje prędkość kątową, a nie tylko kąt kół
     const I = sp.inertia[1], yawR = -wyaw, dir = vF < -0.5 ? -1 : 1, tail = sp.cg0 - sp.cg;   // tail: o ile więcej masy niż fabrycznie wisi na tylnej osi
-    const allow = TUNE.slide + TUNE.slideGas * gas * (1 - brake) * Math.abs(inp.steer) + TUNE.slideHand * inp.hand + TUNE.driveSlide * Math.max(0, C.bal) * Math.abs(inp.steer) + TUNE.massSlide * Math.max(-0.03, tail) * Math.abs(inp.steer);
+    const allow = TUNE.slide + TUNE.slideGas * gas * (1 - brake) * Math.abs(inp.steer) + TUNE.slideHand * inp.hand * ds.hand + TUNE.setAirSlide * ds.air * gas * Math.abs(inp.steer) + TUNE.driveSlide * Math.max(0, C.bal) * Math.abs(inp.steer) + TUNE.massSlide * Math.max(-0.03, tail) * Math.abs(inp.steer);
     const over = Math.sign(C.beta) * Math.max(0, Math.abs(C.beta) - allow), settle = C.beta * (1 - Math.min(1, Math.abs(inp.steer) * 1.6)) * smooth(3, 9, sv);
-    let want2 = inp.steer * dir * yawLimit(T, C.surf, sv, HOLD(C, C.surf, sv) * fx0.hold) * (inp.hand ? 1.45 : 1 + 0.12 * gas);
+    let want2 = inp.steer * dir * yawLimit(T, C.surf, sv, HOLD(C, C.surf, sv) * fx0.hold) * (inp.hand ? 1 + 0.45 * ds.hand : 1 + 0.12 * gas);
     if (dir > 0) want2 *= 1 + (C.bal > 0 ? TUNE.driveOver : TUNE.driveUnder) * C.bal * (1 - dr) - TUNE.bind * clamp((lock - 0.4) / 0.6, 0, 1) * smooth(18, 7, sv);
     if (dir > 0) want2 *= 1 + TUNE.massTurn * tail - TUNE.massSide * (sp.cgx / sp.tw) * inp.steer; // cięższa strona po wewnętrznej łuku pomaga skręcić
-    if (dir > 0) want2 += (over * 5.5 + settle * TUNE.align) * (1 - dr);
+    if (dir > 0) want2 += (over * 5.5 + settle * TUNE.align * TUNE.setCaster ** ds.caster) * (1 - dr);
     if (dr > 0 && dir > 0) { // auto samo trzyma kąt boku, a kierownica tylko go zmienia
-      const at = -C.driftDir * (TUNE.drift + TUNE.driftSteer * clamp(key * C.driftDir, -0.6, 1)), turn = C.driftDir * yawLimit(T, C.surf, sv, HOLD(C, C.surf, sv) * fx0.hold) * TUNE.driftTurn * clamp(inp.key === undefined ? 0.35 + 0.65 * inp.steer * C.driftDir : inp.steer * C.driftDir, -0.4, 1);
+      const ln = C.lean, late = ln - key * C.driftDir, at = -C.driftDir * (TUNE.drift * (1 - 0.8 * Math.max(0, ds.caster) * clamp(1 - 3 * ln, 0, 1)) + (TUNE.driftSteer + TUNE.setAngle * ds.angle) * clamp(ln, -0.6, 1) + TUNE.setHand * C.bite), turn = C.driftDir * yawLimit(T, C.surf, sv, HOLD(C, C.surf, sv) * fx0.hold) * TUNE.driftTurn * (1 - TUNE.setWide * ds.air) * clamp(inp.key === undefined ? 0.35 + 0.65 * inp.steer * C.driftDir : inp.steer * C.driftDir + late, -0.4, 1);
       want2 = lerp(want2, turn + (C.beta - at) * TUNE.driftK, dr);
-      const k = m * G * TUNE.driftPush * dr * gas * smooth(0.12, 0.3, Math.abs(C.beta)) * smooth(34, 16, sv) * GRIP(T, C.surf) / Math.max(sv, 5); Fx += v[0] * k; Fz += v[2] * k; // koła mielą dalej w kierunku jazdy, więc bok nie zatrzymuje auta
+      const k = m * G * (TUNE.driftPush + TUNE.setAirPush * ds.air) * dr * gas * smooth(0.12, 0.3, Math.abs(C.beta)) * smooth(34, 16, sv) * GRIP(T, C.surf) / Math.max(sv, 5); Fx += v[0] * k; Fz += v[2] * k; // koła mielą dalej w kierunku jazdy, więc bok nie zatrzymuje auta
     }
     const acc = clamp((want2 - yawR) * TUNE.yawK, -TUNE.yawMaxAcc, TUNE.yawMaxAcc) * smooth(0.6, 5, sv) * (on / 4) * (1 - 0.92 * C.stun); // po zderzeniu auto przez chwilę obraca się samo
     tx -= ux * acc * I; ty -= uy * acc * I; tz -= uz * acc * I;
