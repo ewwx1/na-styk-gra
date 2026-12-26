@@ -2,6 +2,7 @@
 import { DRIFT, MEDALS, medalOf, runMedals } from './jazda.js';
 import { normMap } from './mapa.js';
 import { Board } from './plansza.js';
+import { GREEN, Trail } from './slad.js';
 import { prize } from '../garaz/shop.js';
 
 const $ = (i) => document.getElementById(i), NAME = ['złoto', 'srebro', 'brąz'], ZONE_PAY = [4000, 2200, 1000], nb = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
@@ -15,9 +16,12 @@ export class City {
   enter() { $('drift').hidden = true; $('spot').hidden = true; this.notes([]); this.beams(); $('time').textContent = 'Garaż'; $('gate').textContent = 'Warszawa'; this.R.place = ''; const id = this.next; this.next = null; if (id) this.travel(id); }
   // świecące miejsca: starty odcinków, strefy driftu i garaż; w trakcie odcinka tylko następny punkt
   beams() {
+    this.trace();
     const P = this.g.props, R = this.R; for (const b of P.beams.values()) b.visible = false; if (R.run) return this.aim();
     for (const r of R.runs) P.beam(r.id, r.x, r.y, r.z, 6, 42, '#ffb400'); for (const z of R.zones) P.beam(z.id, z.x, z.y, z.z, z.r, 2.2, '#ff4d1a'); const d = R.door; P.beam('garage', d.x, d.y, d.z, 3.4, 26, '#39d98a').visible = this.gate = R.left;
   }
+  // zielony ślad żyje tak długo jak odcinek
+  trace() { const run = this.R.run; if (this.trail && this.trail.run === run) return; this.trail?.dispose(); this.trail = null; if (!run) return; this.trail = new Trail(this.g.T, run.path); this.trail.run = run; this.g.props.group.add(this.trail.mesh); this.trail.update(run.at, 0); }
   aim() { const t = this.R.target(); if (t) this.g.props.beam('next', t.x, t.y, t.z, t.w * 0.9, 34, t.end ? '#39d98a' : '#ffb400'); }
   traffic() { this.g.props.traffic.on = !this.db.city.calm; }
   best(id) { return this.db.city.runs[id]; }
@@ -70,7 +74,7 @@ export class City {
   }
 
   hud(dt) {
-    const g = this.g, R = this.R, C = g.car; this.t += dt; const put = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+    const g = this.g, R = this.R, C = g.car; this.t += dt; if (this.trail) R.run ? this.trail.update(R.run.at, dt) : this.trace(); const put = (el, v) => { if (el.textContent !== v) el.textContent = v; };
     if (R.run) { const M = runMedals(R.run.r), t = R.run.t + R.run.pen, k = M.findIndex((m) => t <= m); put($('time'), this.fmt(t)); put($('gate'), `${R.run.r.n}, punkt ${R.run.gate + 1} z ${R.run.r.gates.length + 1}${k >= 0 ? `, ${NAME[k]} ${this.fmt(M[k], 0)}` : ''}`); } else { put($('time'), R.place || 'Garaż'); put($('gate'), this.S.free ? 'Warszawa' : `Warszawa, ${this.cash(this.db.money)}`); }
     if (!R.run && R.left !== this.gate) this.beams(); $('clock').classList.toggle('pl', !R.run); const d = $('drift'), on = R.pts > 40; if (d.hidden === on) d.hidden = !on; if (on) { put(d.children[0], nb(R.pts)); put(d.children[1], `×${R.mult.toFixed(1).replace('.', ',')}`); d.children[2].style.transform = `scaleX(${(1 - R.idle / DRIFT.grace).toFixed(2)})`; }
     if (this.dirty && this.t > 12) { this.t = 0; this.save(); } this.mini(C);
@@ -82,7 +86,7 @@ export class City {
   }
   arrow(x, a, b, h, s, c) { x.save(); x.translate(a, b); x.rotate(-h); x.scale(s, s); x.beginPath(); x.moveTo(0, -11); x.lineTo(8, 9); x.lineTo(0, 4); x.lineTo(-8, 9); x.closePath(); x.lineWidth = 3; x.strokeStyle = '#14130f'; x.stroke(); x.fillStyle = c; x.fill(); x.restore(); }
   pins(x, s, h) {
-    const m = this.img, R = this.R, T = this.g.T, run = R.run; if (run) { x.beginPath(); for (let i = run.at; i < run.path.length; i += 6) { const [a, b] = m.at(T.x[run.path[i]], T.z[run.path[i]]); i === run.at ? x.moveTo(a, b) : x.lineTo(a, b); } x.lineWidth = 6 * s; x.strokeStyle = '#ffd21a'; x.lineJoin = 'bevel'; x.stroke(); const t = R.target(), [a, b] = m.at(t.x, t.z); this.dot(x, a, b, s, h, t.end ? '#39d98a' : '#ffd21a', ''); return; }
+    const m = this.img, R = this.R, T = this.g.T, run = R.run; if (run) { x.beginPath(); for (let i = run.at; i < run.path.length; i += 6) { const [a, b] = m.at(T.x[run.path[i]], T.z[run.path[i]]); i === run.at ? x.moveTo(a, b) : x.lineTo(a, b); } x.lineWidth = 6 * s; x.strokeStyle = GREEN; x.lineJoin = 'bevel'; x.stroke(); const t = R.target(), [a, b] = m.at(t.x, t.z); this.dot(x, a, b, s, h, t.end ? '#39d98a' : '#ffd21a', ''); return; }
     for (const z of R.zones) { const [a, b] = m.at(z.x, z.z); x.beginPath(); x.arc(a, b, z.r * m.k, 0, 7); x.fillStyle = 'rgb(255 90 30/.35)'; x.fill(); this.dot(x, a, b, s, h, '#ff6a3c', 'D'); } for (const r of R.runs) { const [a, b] = m.at(r.x, r.z); this.dot(x, a, b, s, h, '#ffd21a', String(R.runs.indexOf(r) + 1)); } const [a, b] = m.at(R.door.x, R.door.z); this.dot(x, a, b, s, h, '#39d98a', 'G');
   }
   dot(x, a, b, s, h, c, t) { x.save(); x.translate(a, b); x.rotate(-h); x.scale(s, s); x.fillStyle = '#14130f'; x.fillRect(-10, -10, 20, 20); x.fillStyle = c; x.fillRect(-8, -8, 16, 16); if (t) { x.fillStyle = '#14130f'; x.font = '700 13px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 0, 1); } x.restore(); }
