@@ -11,7 +11,7 @@ export class Traffic {
   // lights: sygnalizatory z polami q (próbka osi), dir (kierunek jazdy) i f (faza)
   constructor(T, lights, count = 26) {
     this.T = T; this.max = count; this.all = []; this.t = 0; this.seed = 7; this.on = true; this.stops = new Map(); for (const l of lights) { const k = T.sid[l.q] * 2 + (l.dir > 0 ? 1 : 0); if (!this.stops.has(k)) this.stops.set(k, []); if (!this.stops.get(k).some((s) => s.q === l.q)) this.stops.get(k).push(l); }
-    this.ways = new Set(T.roads.map((r, i) => (r.S.k !== 's' && r.n > 50 && r.S.n !== 'Podjazd' ? i : -1))); this.pt = {}; this.obs = [0, 1].map(() => ({}));
+    this.ways = new Set(T.roads.map((r, i) => (r.S.k !== 's' && !r.S.wild && r.n > 50 && r.S.n !== 'Podjazd' ? i : -1))); this.pt = {}; this.obs = [0, 1].map(() => ({}));
   }
   rnd() { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
   // odsunięcie od osi dla pasa: prawa strona jezdni, a na jednokierunkowej dowolny pas
@@ -26,7 +26,7 @@ export class Traffic {
   place(o) { const { T, pt } = this; T.pointAt(o.s, o.off, pt); const r = T.roads[o.r], q = clamp(Math.round(o.s), r.a + 2, r.b - 3); o.x = pt.x; o.z = pt.z; o.y = T.hov[q] ? pt.y : T.groundAt(pt.x, pt.z); o.h = pt.h + (o.dir < 0 ? Math.PI : 0); o.p = Math.atan((T.y[q + 2] - T.y[q - 2]) / 4) * o.dir; }
   // wybór dalszej drogi w węźle: częściej prosto, nigdy pod prąd ani w szuter
   choose(o, nd) {
-    const { T } = this, r = T.roads[o.r], L = []; for (const u of nd.use) { const R = T.roads[u.st]; if (R.S.k === 's' || R.S.n === 'Podjazd') continue; for (const dir of R.S.one ? [1] : [1, -1]) { const room = dir > 0 ? R.b - 1 - u.q : u.q - R.a; if (room < 26) continue; const turn = Math.cos(T.h[clamp(u.q + dir * 6, R.a, R.b - 1)] + (dir < 0 ? Math.PI : 0) - o.h); if (turn < -0.45) continue; L.push({ st: u.st, q: u.q, dir, w: turn > 0.8 ? 3 : 1, v: 5 + 5 * Math.max(0, turn), same: u.st === o.r }); } }
+    const { T } = this, r = T.roads[o.r], L = []; for (const u of nd.use) { const R = T.roads[u.st]; if (R.S.k === 's' || R.S.wild || R.S.n === 'Podjazd') continue; for (const dir of R.S.one ? [1] : [1, -1]) { const room = dir > 0 ? R.b - 1 - u.q : u.q - R.a; if (room < 26) continue; const turn = Math.cos(T.h[clamp(u.q + dir * 6, R.a, R.b - 1)] + (dir < 0 ? Math.PI : 0) - o.h); if (turn < -0.45) continue; L.push({ st: u.st, q: u.q, dir, w: turn > 0.8 ? 3 : 1, v: 5 + 5 * Math.max(0, turn), same: u.st === o.r }); } }
     if (o.k === 3) { const W = L.filter((l) => T.roads[l.st].S.w >= 6.8); if (W.length) L.splice(0, 99, ...W); }
     if (!L.length) return null; let s = this.rnd() * L.reduce((a, l) => a + l.w, 0); for (const l of L) if ((s -= l.w) <= 0) return l; return L[0];
   }

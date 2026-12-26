@@ -2,6 +2,7 @@
 // Wynik ma te same funkcje co trasa z track.js (heightAt, project, surfaceAt, pointAt), więc fizyka auta jest wspólna.
 import { clamp, hash2, lerp, smooth, vnoise } from '../noise.js';
 import { CUTS, GREEN, HOUSES, LAND, NAMES, PLACES, RIVER, TRAM } from './dane.js';
+import { features, outside, sandy, wild } from './dzicz.js';
 import { CITY, PLAZAS, SPAWN, STREETS } from './plan.js';
 
 export const CELL = 2, SURF = { szuter: 0, woda: 2, trawa: 3, asfalt: 4, bruk: 5 };
@@ -22,7 +23,7 @@ export const riverAt = (e, n) => { bank(e, n); return Math.max(0, B.d) * B.s; };
 const dem = (e, n) => { const fx = clamp((e - LAND.x) / LAND.s, 1, LAND.w - 2), fy = clamp((n - LAND.y) / LAND.s, 1, LAND.h - 2), a = clamp(Math.round(fx), 1, LAND.w - 2), b = clamp(Math.round(fy), 1, LAND.h - 2), u = fx - a, v = fy - b, k = (t) => [0.5 * (0.5 - t) ** 2, 0.75 - t * t, 0.5 * (0.5 + t) ** 2], U = k(u), V = k(v); let s = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) s += LAND.v[(b + j) * LAND.w + a + i] * U[i + 1] * V[j + 1]; return s / 10; };
 // Teren bez dróg: skarpa, taras zalewowy i koryto rzeki. Działa też poza granicą mapy.
 export function land(e, n) {
-  const { d, s } = bank(e, n); let y = Math.max(4.4, dem(e, n)); if (s > 0) y = lerp(2.7, y, smooth(6, 90, d)) + 0.9 * vnoise(e / 48, n / 48, 9) * smooth(14, 40, d) * (1 - smooth(120, 190, d)); else y = lerp(3.4, y, smooth(0, 45, d));
+  const { d, s } = bank(e, n); let y = Math.max(4.4, dem(e, n)); y = Math.max(3.6, y + wild(e, n)); if (s > 0) y = lerp(2.7, y, smooth(6, 90, d)) + 0.9 * vnoise(e / 48, n / 48, 9) * smooth(14, 40, d) * (1 - smooth(120, 190, d)); else y = lerp(3.4, y, smooth(0, 45, d));
   return lerp(-3.4, y, smooth(-12, 14, d));
 }
 // miejska posadzka albo zieleń: parki i skwery z mapy, łęg na prawym brzegu
@@ -57,6 +58,8 @@ export function* buildCity() {
   roads.forEach((r, i) => { for (let q = 0; q < r.n; q++) { const o = r.a + q; x[o] = toX(r.E[q]); z[o] = toZ(r.N[q]); w[o] = r.S.w / 2; surf[o] = KIND[r.S.k]; sid[o] = i; }
     for (let o = r.a; o < r.b; o++) { const p = Math.max(r.a, o - 1), c = Math.min(r.b - 1, o + 1); h[o] = Math.atan2(x[c] - x[p], z[c] - z[p]); nx[o] = -Math.cos(h[o]); nz[o] = Math.sin(h[o]); }
     for (let o = r.a; o < r.b - 1; o++) { const d = h[o + 1] - h[o]; k[o] = -Math.atan2(Math.sin(d), Math.cos(d)); } k.set(blur(blur(k, 5, r.a, r.b), 4, r.a, r.b).subarray(r.a, r.b), r.a); });
+  // --- za miastem: miejsca hopek i zwężeń, droga zwęża się łagodnie przed bramą ---
+  for (const r of roads) if (r.S.way) { r.ft = features(r.S.wild, (q) => k[r.a + q], r.n, 0); for (const g of r.ft.nars) for (let q = Math.max(0, g.c - 26); q < Math.min(r.n, g.c + 27); q++) w[r.a + q] = Math.min(w[r.a + q], lerp(g.w, r.S.w / 2, smooth(6, 26, Math.abs(q - g.c)))); }
   // --- węzły: wspólna wysokość dla wszystkich ulic ---
   const nodes = {}; roads.forEach((r, i) => { for (let j = 0; j < r.S.nd.length; j += 2) { const id = r.S.nd[j + 1], p = r.S.p[r.S.nd[j]], nd = (nodes[id] ||= { id, x: toX(p[0]), z: toZ(p[1]), y: 0, use: [] }); nd.use.push({ st: i, q: r.a + r.at[r.S.nd[j]] }); } });
   for (const nd of Object.values(nodes)) { let s = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) s += land(-nd.x + a * 16, nd.z + b * 16); nd.y = s / 9; }
@@ -84,9 +87,12 @@ export function* buildCity() {
       const add = new Float32Array(r.n); for (let j = 0; j < key.length - 1; j++) for (let q = key[j][0]; q <= key[j + 1][0]; q++) add[q] = lerp(key[j][1], key[j + 1][1], (q - key[j][0]) / Math.max(1, key[j + 1][0] - key[j][0])); for (let q = 0; q < r.n; q++) v[q] += add[q];
       for (const [qc, low] of r.cut || []) for (let q = 0; q < r.n; q++) v[q] = Math.min(v[q], low + 0.075 * Math.max(0, Math.abs(q - qc) - 10)); const sm = blur(v, Math.min(8, r.n >> 2));
       for (let q = 0; q < r.n; q++) { const end = Math.min(1, Math.min(q, r.n - 1 - q) / 12); v[q] = lerp(v[q], sm[q], end); if (S.k === 's') v[q] += 0.14 * vnoise(q / 31, 3.3, r.a) * end + 0.05 * vnoise(q / 11, 9.1, r.a) * end; } calm(v, S.k === 's' ? 0.15 : 0.11);
+      const t = S.way && S.wild, ease = (q) => smooth(0, 60, Math.min(q, r.n - 1 - q)); if (t?.wave) for (let q = 0; q < r.n; q++) v[q] += t.wave[0] * Math.sin((q / t.wave[1]) * 6.2832) * ease(q);
+      if (t?.dip) for (let q = 0; q < r.n; q++) v[q] -= t.dip * ease(q) * (0.55 + 0.45 * Math.sin(q / 90));
     }
     // hopy na długich prostych szutrach
-    r.jumps = []; if (S.k === 's' && r.n > 170) for (let c = 80; c < r.n - 60; c += 190) { if (r.nd.some(([q]) => Math.abs(q - c) < 34) || Math.abs(k[a + c]) > 0.012) continue; const hh = 0.9 + 0.4 * hash2(c, a, 5); r.jumps.push({ s: a + c, h: hh }); for (let q = Math.max(0, c - 24); q < Math.min(r.n, c + 17); q++) { const t = q - c; if (t <= 0) { const u = (t + 24) / 24; v[q] += hh * u * u * (1.45 - 0.45 * u); } else v[q] += hh * (1 - smooth(0, 17, t)); } }
+    const hop = (c, hh) => { r.jumps.push({ s: a + c, h: hh }); for (let q = Math.max(0, c - 24); q < Math.min(r.n, c + 17); q++) { const t = q - c; if (t <= 0) { const u = (t + 24) / 24; v[q] += hh * u * u * (1.45 - 0.45 * u); } else v[q] += hh * (1 - smooth(0, 17, t)); } };
+    r.jumps = []; for (const j of r.ft?.hops || []) hop(j.c, j.h); if (S.k === 's' && !S.wild && r.n > 170) for (let c = 80; c < r.n - 60; c += 190) { if (r.nd.some(([q]) => Math.abs(q - c) < 34) || Math.abs(k[a + c]) > 0.012) continue; const hh = 0.9 + 0.4 * hash2(c, a, 5); hop(c, hh); }
     for (let q = 0; q < r.n; q++) v[q] = Math.max(1.1, v[q]);
     y.set(v, a); if (S.k === 's') for (let o = a; o < b; o++) bk[o] = clamp(k[o] * 2.2, -0.09, 0.09);
   }
@@ -121,7 +127,7 @@ export function* buildCity() {
   for (const p of plazas) { p.y = 0; if (p.ghost) continue; const c = Math.ceil((p.r + NEAR) / CELL), cx = Math.round((p.x - minX) / CELL), cz = Math.round((p.z - minZ) / CELL); let near = IDX[cz * W + cx]; p.y = near >= 0 ? y[near] : land(-p.x, p.z);
     for (let b = -c; b <= c; b++) for (let a = -c; a <= c; a++) { const X = cx + a, Z = cz + b; if (X < 0 || Z < 0 || X >= W || Z >= H) continue; const q = Z * W + X, d = Math.hypot(minX + X * CELL - p.x, minZ + Z * CELL - p.z), e = d - p.r; if (e > NEAR) continue; const wt = 1 / (0.6 + Math.max(0, e + 1.5)) ** 3; if (IDX[q] < 0) { SY[q] += p.y * wt; SW[q] += wt; KND[q] = p.k === 'b' ? -1 : 0; HW[q] = 12; } else if (p.k === 'b' && e < 0) KND[q] = -1; else if (e < 0 && raw[q] > 0) KND[q] = 0; Ed[q] = Ed[q] > 50 ? e : smin(Ed[q], e, 9); if (p.i) Ed[q] = Math.max(Ed[q], p.i - d); if (e < 9) URB[q] = 129; }
   }
-  for (let q = 0; q < N; q++) { if (SW[q]) { const e = Ed[q], s = KND[q] === 1 ? 1 : 0; Y[q] = lerp(SY[q] / SW[q], Y[q], smooth(1.2, s ? 17 : 24, e)) - s * 0.2 * smooth(0.2, 1.2, e) * (1 - smooth(1.6, 3.6, e)); } const c = URB[q]; URB[q] = c > 128 || (c && KND[q] !== 1 && Ed[q] < (c > 64 ? 3.2 : 5)) || (!c && KND[q] !== 1 && Ed[q] < 2.6) ? 255 : 0; }
+  for (let q = 0; q < N; q++) { if (SW[q]) { const e = Ed[q], s = KND[q] === 1 ? 1 : 0; Y[q] = lerp(SY[q] / SW[q], Y[q], smooth(1.2, s ? 17 : 24, e)) - s * 0.2 * smooth(0.2, 1.2, e) * (1 - smooth(1.6, 3.6, e)); } const c = URB[q]; const far = outside(minZ + ((q / W) | 0) * CELL); URB[q] = c > 128 || (!far && ((c && KND[q] !== 1 && Ed[q] < (c > 64 ? 3.2 : 5)) || (!c && KND[q] !== 1 && Ed[q] < 2.6))) ? 255 : 0; }
   // grunt pod płytą wiaduktu nigdy nie sięga jezdni
   for (const [q, o] of deckAt) { let e = 0; while (e < 6 && hov[o - e - 1] && hov[o + e + 1]) e++; Y[q] = Math.min(Y[q], y[o] - 0.12 - Math.min(1.5, e * 0.25)); }
   { const o = Uint8Array.from(URB); for (let q = W + 1; q < N - W - 1; q++) URB[q] = (o[q - W - 1] + o[q - W] + o[q - W + 1] + o[q - 1] + o[q] + o[q + 1] + o[q + W - 1] + o[q + W] + o[q + W + 1]) / 9; }
@@ -135,8 +141,8 @@ export function* buildCity() {
   T.baseAt = (X, Z) => land(-X, Z); 
   // pas toru tramwajowego (około 2 m od osi): nic tam nie rośnie i nie stoi
   { const S = new Set(), W = 8192; for (const L of TRAM) for (let i = 0; i < L.length - 2; i += 2) { const a = -L[i] / 10, b = L[i + 1] / 10, c = -L[i + 2] / 10 - a, d = L[i + 3] / 10 - b, n = Math.ceil(Math.hypot(c, d) / 1.2) || 1; for (let k = 0; k <= n; k++) { const x = Math.round(a + (c * k) / n), z = Math.round(b + (d * k) / n); for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) if (u * u + v * v < 6) S.add((x + u + 4096) * W + z + v + 4096); } } T.rail = (X, Z) => S.has((Math.round(X) + 4096) * W + Math.round(Z) + 4096); }
-  T.mow = (X, Z) => { const r = riverAt(-X, Z); return 0.24 + 0.76 * smooth(-12, 0, r) * (1 - smooth(230, 290, r)); };      // w mieście trawa przycięta, na prawym brzegu dzika
-  T.lawn = (X, Z) => T.edgeAt(X, Z) > 0.4 && !T.rail(X, Z) && T.urbanAt(X, Z) < 0.35 && T.groundAt(X, Z) > 0.25;
+  T.mow = (X, Z) => { if (outside(Z)) return 0.8; const r = riverAt(-X, Z); return 0.24 + 0.76 * smooth(-12, 0, r) * (1 - smooth(230, 290, r)); };      // w mieście trawa przycięta, na prawym brzegu dzika
+  T.lawn = (X, Z) => T.edgeAt(X, Z) > 0.4 && !(outside(Z) && sandy(-X, Z) > 0.25 + 0.5 * vnoise(X / 23, Z / 23, 6)) && !T.rail(X, Z) && T.urbanAt(X, Z) < 0.35 && T.groundAt(X, Z) > 0.25;
   // wysokość gruntu: gładka powierzchnia B-spline z siatki 1,5 m
   T.groundAt = (px, pz) => {
     const fx = (px - minX) / CELL, fz = (pz - minZ) / CELL, xi = clamp(Math.round(fx), 1, W - 2), zi = clamp(Math.round(fz), 1, H - 2), tx = clamp(fx - xi, -0.5, 0.5), tz = clamp(fz - zi, -0.5, 0.5), o = zi * W + xi;
@@ -171,6 +177,8 @@ export function* buildCity() {
   // czy krawędź jezdni w tym miejscu styka się z inną jezdnią na tej samej wysokości
   { const cells = new Map(), C4 = 16, key = (a, b) => a * 8192 + b, f = (X, Z) => [Math.floor((X - minX) / C4), Math.floor((Z - minZ) / C4)]; for (let o = 0; o < n; o += 2) { const q = key(...f(x[o], z[o])); if (!cells.has(q)) cells.set(q, []); cells.get(q).push(o); }
     T.beside = (q, side) => { const X = x[q] + nx[q] * side * (w[q] + 0.4), Z = z[q] + nz[q] * side * (w[q] + 0.4), [a, b] = f(X, Z); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(key(a + i, b + j)) || []) if (sid[o] !== sid[q] && Math.abs(y[o] - y[q]) < 2 && (x[o] - X) ** 2 + (z[o] - Z) ** 2 < (w[o] + 1) ** 2) return true; return false; }; }
+  // zmyślona trasa za miastem: jej kawałki po kolei, bez rozbiegu przed startem i z wybiegiem za metą
+  T.way = (id) => { const o = []; for (const r of roads) if (r.S.way === id) for (let q = r.a + (o.length ? 1 : 0); q < r.b; q++) o.push(q); return o.slice(8, -40); };
   // trasa ulicami przez kolejne punkty planu: najkrótsza droga po węzłach, wynik to ciąg próbek w kolejności jazdy
   T.route = (via, dirt) => {
     const near = ([e, m]) => { let bd = 1e18, b = null; for (const nd of Object.values(nodes)) { if (dirt && !nd.use.some((u) => roads[u.st].S.k === 's')) continue; const d = (nd.x + e) ** 2 + (nd.z - m) ** 2; if (d < bd) { bd = d; b = nd; } } return b; }, stops = via.map(near), out = [];

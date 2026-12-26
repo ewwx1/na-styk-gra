@@ -2,6 +2,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { DAY, getNoise, lv, skyFn } from '../trasa/look.js';
 import { CELL, land } from './siec.js';
+import { SAND } from './dzicz.js';
 import { lightApply, lightEnv, lightPars, lightU } from './swiatlo.js';
 
 export function cityField(T) {
@@ -31,7 +32,7 @@ export function groundMaterial(L, field, uniforms, tex) {
         float ed=mix(e,e+(n2.g-.5)*1.3+(n3.r-.5)*.8,max(grav,(1.-city)*.55)); float road=1.-smoothstep(-AA,AA+grav*.45,ed),pave=(1.-road)*city;
         // --- zieleń, piasek przy wodzie, leśne pobocze ---
         if(road+pave<.995){ vec3 cg,ng; lay(1.,P,2.1,dx,dy,br,cg,ng); cg*=mix(vec3(.80,.92,.76),vec3(1.28,1.15,.86),n1.r*.7+n2.g*.35); float moss=smoothstep(.36,.66,vInfo.x*.9+(n2.r-.5)*.7+(n1.g-.5)*.4); if(moss>.01){ lay(2.,P,2.6,dx,dy,br,q1,q2); cg=mix(cg,q1*1.15,moss); ng=mix(ng,q2,moss); }
-          float beach=1.-smoothstep(1.5,2.9,vW.y+(n2.r-.5)*1.6+(n1.g-.5)*1.4),sand=max(beach,grav*(1.-smoothstep(0.,2.1,ed+(n2.r-.5)*2.2))*.9); if(sand>.01){ lay(0.,P,2.7,dx,dy,br,q1,q2); q1=mix(q1*vec3(1.10,1.06,.98),vec3(dot(q1,vec3(.33)))*.45+vec3(.34,.29,.20),beach*.8); q1*=mix(1.,.5,1.-smoothstep(.05,.45,vW.y)); cg=mix(cg,q1,sand); ng=mix(ng,q2*vec3(1.-beach*.5,1.-beach*.5,1.),sand); }
+          float beach=1.-smoothstep(1.5,2.9,vW.y+(n2.r-.5)*1.6+(n1.g-.5)*1.4); float dune=0.; ${SAND.map(([e, n, a, b]) => `dune=max(dune,1.-smoothstep(.62,1.,length((P-vec2(${(-e).toFixed(1)},${n.toFixed(1)}))/vec2(${a.toFixed(1)},${b.toFixed(1)}))+(n1.g-.5)*.5+(n2.r-.5)*.3));`).join(' ')} beach=max(beach,dune); float sand=max(beach,grav*(1.-smoothstep(0.,2.1,ed+(n2.r-.5)*2.2))*.9); if(sand>.01){ lay(0.,P,2.7,dx,dy,br,q1,q2); q1=mix(q1*vec3(1.10,1.06,.98),vec3(dot(q1,vec3(.33)))*.45+vec3(.34,.29,.20),beach*.8); q1*=mix(1.,.5,1.-smoothstep(.05,.45,vW.y)); q1*=1.-dune*(.42-.22*n2.g); cg=mix(cg,q1,sand); ng=mix(ng,q2*vec3(1.-beach*.5,1.-beach*.5,1.),sand); }
           if(steep>.12){ lay(0.,vec2(P.x+P.y*.5,vW.y*1.7+P.y*.2),2.8,dx,dy,.5,q1,q2); float k=smoothstep(.2,.36,steep+(n2.r-.5)*.14)*.7; cg=mix(cg,q1*vec3(.86,.68,.50),k); } float w=1.-road-pave; c+=cg*w; n+=ng*w; gRough=.94; }
         // --- chodnik: płyty 50 cm, granitowy krawężnik i ciemny ściek ---
         if(pave>.005){ vec3 cp,np; one(5.,P,3.,dx,dy,cp,np); cp*=mix(vec3(.46,.455,.44),vec3(.70,.675,.64),n2.r*.6+n1.g*.4); float strip=smoothstep(2.0-AA,2.0+AA,ed)*(1.-smoothstep(2.5-AA,2.5+AA,ed)),kb=1.-smoothstep(.26-AA,.26+AA,ed); if(strip>.01){ one(4.,P,2.4,dx,dy,q1,q2); cp=mix(cp,q1*.72,strip); np=mix(np,q2,strip); }

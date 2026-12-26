@@ -11,7 +11,7 @@ export class Roam {
   constructor(T, marks) {
     this.T = T; const node = (at) => { const [e, n] = at; return { x: -e, z: n }; };
     this.zones = ZONES.map((z) => ({ ...z, ...node(z.at), y: 0 })); this.zones.forEach((z) => { z.y = T.groundAt(z.x, z.z); });
-    this.runs = RUNS.map((r) => { const path = T.route(r.via, r.dirt), a = path[0], p = T.pointAt(a, 0, {}); let len = 0; return { ...r, path, x: p.x, z: p.z, y: p.y, len: path.length + len, gates: gates(T, path), turns: turns(T, path) }; });
+    this.runs = RUNS.map((r) => { const path = r.way ? T.way(r.way) : T.route(r.via, r.dirt), a = path[0], p = T.pointAt(a, 0, {}); let len = 0; return { ...r, path, x: p.x, z: p.z, y: p.y, len: path.length + len, gates: gates(T, path), turns: turns(T, path) }; });
     const g = marks.garaz, s = Math.sin(g.h), c = Math.cos(g.h); this.door = { x: g.x + s * (g.d / 2 + 4), z: g.z + c * (g.d / 2 + 4), y: g.y, ix: g.x, iz: g.z }; this.reset();
   }
   reset() { this.pts = 0; this.time = 0; this.idle = 0; this.mult = 1; this.zone = null; this.inZone = 0; this.run = null; this.near = null; this.place = ''; this.cand = ''; this.ct = 0; this.bad = 0; this.out = 0; this.left = false; this.hits = 0; }

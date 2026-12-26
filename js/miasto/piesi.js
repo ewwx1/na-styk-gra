@@ -7,7 +7,7 @@ export class Walkers {
   constructor(T, walls, stops = [], count = 46) {
     this.stops = stops;
     this.T = T; this.walls = walls; this.max = count; this.all = []; this.seed = 23; this.t = 0; this.p = {};
-    this.runs = T.roads.map((r, i) => i).filter((i) => { const S = T.roads[i].S; return S.k === 'a' && !S.deck && T.roads[i].b - T.roads[i].a > 40; }); this.grid = new Map(); for (const i of this.runs) { const r = T.roads[i]; for (let q = r.a + 6; q < r.b - 6; q += 12) { const k = Math.floor(T.x[q] / 60) + ',' + Math.floor(T.z[q] / 60); (this.grid.get(k) || this.grid.set(k, []).get(k)).push([i, q]); } }
+    this.runs = T.roads.map((r, i) => i).filter((i) => { const S = T.roads[i].S; return S.k === 'a' && !S.wild && !S.deck && T.roads[i].b - T.roads[i].a > 40; }); this.grid = new Map(); for (const i of this.runs) { const r = T.roads[i]; for (let q = r.a + 6; q < r.b - 6; q += 12) { const k = Math.floor(T.x[q] / 60) + ',' + Math.floor(T.z[q] / 60); (this.grid.get(k) || this.grid.set(k, []).get(k)).push([i, q]); } }
   }
   rnd() { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
   free(x, z) { const { T } = this, e = T.edgeAt(x, z); if (e < 0.9 || e > 9 || T.urbanAt(x, z) < 0.55 || T.rail(x, z)) return false; let ok = true; this.walls(x, z, (w) => { if (!ok) return; const a = clamp((x - w.ax) * w.tx + (z - w.az) * w.tz, 0, w.len); if (Math.hypot(x - w.ax - w.tx * a, z - w.az - w.tz * a) < 0.6) ok = false; }); return ok; }
