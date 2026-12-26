@@ -4,13 +4,16 @@ import { bag, impactShot, pace, vary } from './dsp.js';
 import { CarAudio, SR, buildBank, buildSurfaces, hasBank, bankKey, toBuffer } from './car-audio.js';
 
 const BUS = { eng: 0.5, road: 0.75, hit: 0.62, ui: 0.6 };
+// Suwaki gracza, 0-100. `fx` to uderzenia na trasie i warsztat. Ucho słyszy głośność w skali decybeli, więc wzmocnienie to kwadrat suwaka: 50% to -12 dB.
+export const VOLUMES = { all: 100, eng: 100, road: 100, fx: 100, ui: 100, pil: 100 };
+export const volumes = (o) => Object.fromEntries(Object.entries(VOLUMES).map(([k, v]) => { const n = o?.[k]; return [k, Number.isFinite(n) ? Math.round(clamp(n, 0, 100)) : v]; }));
 const DUCK = 0.53;                                   // -5,5 dB, gdy mówi pilot
 const SHOTS = { post: 6, tree: 6, rock: 5, land: 5, pebble: 10, metal: 6, crunch: 5, glass: 4, scrape: 5, bump: 6, clunk: 8, tin: 8, grind: 5 };   // ile wariantów
 let shots = null, shotJob = null;
 const buildShots = () => (shotJob ||= (async () => { const o = {}, rest = pace(); for (const k in SHOTS) { o[k] = []; for (let i = 0; i < SHOTS[k]; i++) { o[k].push(impactShot({ sr: SR, kind: k, seed: i + 1 })); await rest(); } } return (shots = o); })());
 
 export class Sound {
-  constructor() { this.on = true; this.voice = true; this.ok = false; this.quiet = this.hidden = false; this.last = {}; this.pick = bag(); }
+  constructor() { this.on = true; this.voice = true; this.ok = false; this.quiet = this.hidden = false; this.last = {}; this.pick = bag(); this.vol = volumes(); }
 
   // Liczy banki silników, nawierzchnie i uderzenia. Wołane podczas ładowania, bez AudioContext.
   async prepare(specs) { await buildSurfaces(); await buildShots(); for (const s of specs) if (s.idle && s.redline) await buildBank(s); this.attach(); }
@@ -22,7 +25,8 @@ export class Sound {
     const lim = this.lim = c.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 3; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.12;
     const clip = this.out = c.createWaveShaper(), half = c.createGain(), N = 4097, cv = new Float32Array(N); for (let i = 0; i < N; i++) { const x = (i / (N - 1) * 2 - 1) * 2, a = Math.abs(x); cv[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); } clip.curve = cv; half.gain.value = 0.5;
     this.m = G(this.level(), lim); lim.connect(half).connect(clip).connect(c.destination);
-    this.duckG = G(1, this.m); this.eng = G(BUS.eng, this.duckG); this.road = G(BUS.road, this.duckG); this.hit = G(BUS.hit, this.m); this.ui = G(BUS.ui, this.m);
+    this.duckG = G(1, this.m); this.eng = G(this.bus('eng'), this.duckG); this.road = G(this.bus('road'), this.duckG); this.hit = G(this.bus('hit'), this.m); this.ui = G(this.bus('ui'), this.m); this.fx = G(this.bus('fx'), this.m); this.shop = G(1, this.fx); const idle = c.createConstantSource(); idle.offset.value = 0; for (const b of [this.eng, this.road, this.hit, this.ui, this.shop]) idle.connect(b); idle.start();   // Chrome nie przesuwa suwaka na szynie, na której nic nie gra, więc następny dźwięk leciałby po staremu
+    // fx: warsztat bez pogłosu, shop: z pogłosem
     const n = this.nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.6 + w * 0.4; d[i] = b * 1.4; }
     this.wind = this.noise('bandpass', 380, 0.5, this.road); this.wet = this.noise('lowpass', 900, 0.3, this.road); this.turbo = this.noise('bandpass', 5200, 9, this.eng); this.ok = true; this.attach();
   }
@@ -31,7 +35,7 @@ export class Sound {
     if (!this.ok || !on === !this.inHall) return; const c = this.c, t = c.currentTime; this.inHall = on;
     if (!this.verb) {
       const sr = c.sampleRate, N = Math.round(sr * 0.85), b = c.createBuffer(2, N, sr), v = this.verb = c.createConvolver(), g = this.wetG = c.createGain(); for (let h = 0; h < 2; h++) { const d = b.getChannelData(h); let lp = 0; for (let i = 0; i < N; i++) { const s = i / sr; lp += (Math.random() * 2 - 1 - lp) * (0.12 + 0.5 * Math.exp(-s / 0.09)); d[i] = s < 0.012 ? 0 : lp * Math.exp(-s / 0.17); } for (const [s, a] of [[0.013, 0.8], [0.021, 0.6], [0.034, 0.5], [0.047, 0.35]]) d[Math.round((s + h * 0.0017) * sr)] += a; }
-      v.buffer = b; g.gain.value = 0; v.connect(g).connect(this.m); this.shop = c.createGain(); this.shop.connect(this.ui); this.shop.connect(v);
+      v.buffer = b; g.gain.value = 0; v.connect(g).connect(this.m); this.send = c.createGain(); this.send.gain.value = this.gain('fx'); this.shop.connect(this.send).connect(v);
     }
     if (on) this.eng.connect(this.verb); else this.eng.disconnect(this.verb);   // na trasie pogłos nic nie liczy
     this.wetG.gain.setTargetAtTime(on ? 0.3 : 0, t, 0.05);
@@ -81,7 +85,20 @@ export class Sound {
   horn() { for (const [f, d] of [[392, 0], [494, 0.01], [587, 0.02]]) this.tone(f, 0.7, 0.1, 'sawtooth', f * 0.99, d); }
 
   // wyciszenie, pauza i ukryta karta gaszą sumę, więc żadna warstwa nie zostaje
-  level() { return this.on && !this.quiet && !this.hidden ? 0.8 : 0; }
+  level() { return this.on && (!this.quiet || this.trial) && !this.hidden ? 0.8 * this.gain('all') : 0; }
+  gain(k) { return (this.vol[k] / 100) ** 2; }
+  bus(k) { return { ...BUS, fx: BUS.ui }[k] * this.gain(k === 'hit' ? 'fx' : k); }
+  setVol(v) {
+    this.vol = volumes(v); if (!this.ok) return; const t = this.c.currentTime; for (const k of ['eng', 'road', 'hit', 'ui', 'fx']) this[k].gain.setTargetAtTime(this.bus(k), t, 0.03); this.send?.gain.setTargetAtTime(this.gain('fx'), t, 0.03); this.gate();
+  }
+  // Próbka po puszczeniu suwaka. W pauzie suma jest zamknięta, więc otwiera się tylko na czas próbki; pętle auta mają wtedy zero.
+  sample(k, spec) {
+    if (!this.ok || !this.on) return; if (!this.spec) this.engine(spec); if (k === 'pil') return this.say('Lewy trzy');
+    this.trial = true; this.gate(); clearTimeout(this.tr); this.tr = setTimeout(() => { this.trial = false; this.gate(); }, 1100);
+    const c = this.c, t = c.currentTime + 0.03, play = (b, out, v) => { if (!b) return; this.sam?.stop(t); const s = this.sam = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.06); g.gain.setValueAtTime(v, t + 0.6); g.gain.linearRampToValueAtTime(0, t + 0.85); s.connect(g).connect(out); s.start(t); s.stop(t + 0.9); s.onended = () => g.disconnect(); };
+    if (k === 'eng' || k === 'all') { const L = (this.car?.eng || []).filter((v) => v.load); play(L[L.length >> 1]?.s.buffer, this.eng, 0.8); } if (k === 'road') play(this.car?.sf.gravel?.[0].s.buffer, this.road, 0.6);
+    if (k === 'fx') this.impact('car', 0.6); if (k === 'ui' || k === 'all') this.tone(620, 0.16, 0.12, 'triangle', undefined, 0.05);
+  }
   gate() { if (this.ok) this.m.gain.setTargetAtTime(this.level(), this.c.currentTime, 0.02); }
   hush() { this.talk = null; this.duck(false); try { speechSynthesis.cancel(); } catch {} }
   setOn(v) { this.on = v; if (!v) this.hush(); this.gate(); }
@@ -90,7 +107,7 @@ export class Sound {
   say(t) {
     if (!this.voice || !this.on) return;
     try {
-      const S = speechSynthesis; this.pl ||= S.getVoices().find((v) => /^pl/i.test(v.lang)); if (!this.pl) return; if (S.speaking && S.pending) S.cancel(); const u = new SpeechSynthesisUtterance(t); u.voice = this.pl; u.lang = 'pl-PL'; u.rate = 1.35; u.volume = 1;
+      const S = speechSynthesis; this.pl ||= S.getVoices().find((v) => /^pl/i.test(v.lang)); if (!this.pl) return; if (S.speaking && S.pending) S.cancel(); const u = new SpeechSynthesisUtterance(t); u.voice = this.pl; u.lang = 'pl-PL'; u.rate = 1.35; u.volume = this.gain('all') * this.gain('pil'); if (!u.volume) return;
       this.talk = u; u.onstart = () => { if (this.on && !this.quiet) this.duck(true); }; u.onend = u.onerror = () => { if (this.talk === u) { this.talk = null; this.duck(false); } }; S.speak(u);
     } catch {}
   }

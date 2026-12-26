@@ -72,7 +72,7 @@ export class Tools {
     })());
   }
   play(k, vol, rate = 1, wait = 0) {
-    const S = this.s, l = this.bank?.[k]; if (!l || !S.ok || !S.on) return null; const c = S.c, s = c.createBufferSource(), g = c.createGain(); s.buffer = l[this.pick(k, l.length)]; s.playbackRate.value = rate * vary(0.06); g.gain.value = vol * vary(0.14); s.connect(g).connect(S.shop || S.ui); s.onended = () => g.disconnect(); s.start(wait ? c.currentTime + wait : 0); return { s, g };
+    const S = this.s, l = this.bank?.[k]; if (!l || !S.ok || !S.on) return null; const c = S.c, s = c.createBufferSource(), g = c.createGain(); s.buffer = l[this.pick(k, l.length)]; s.playbackRate.value = rate * vary(0.06); g.gain.value = vol * vary(0.14); s.connect(g).connect(S.shop); s.onended = () => g.disconnect(); s.start(wait ? c.currentTime + wait : 0); return { s, g };
   }
   // część w ręku: 'grab' chwyt, 'off' zdjęta, 'on' osadzona. Zużyta (ze złomowiska) brzmi niżej, zgrzyta i gubi rdzę.
   part(kind, how = 'on', id) {
@@ -98,7 +98,7 @@ export class Tools {
   stop() { this.t = null; if (!this.c) return; const { g } = this.c, now = this.s.c.currentTime; g.gain.setTargetAtTime(0, now, 0.012); this.c = null; }
   // wycie silnika podnośnika
   motor(v) {
-    const S = this.s; if (!S.ok || (!v && !this.hum)) return; const c = S.c, now = c.currentTime; if (!this.hum) { const L = whineLoop({ sr: 44100, harm: [1, 0.6, 0.45, 0.3, 0.2] }), b = c.createBuffer(1, L.data.length, 44100), s = c.createBufferSource(), l = c.createBiquadFilter(), g = c.createGain(); b.copyToChannel(L.data, 0); s.buffer = b; s.loop = true; l.type = 'lowpass'; l.frequency.value = 900; g.gain.value = 0; s.connect(l).connect(g).connect(S.ui); s.start(); this.hum = { s, g, base: L.base }; }
+    const S = this.s; if (!S.ok || (!v && !this.hum)) return; const c = S.c, now = c.currentTime; if (!this.hum) { const L = whineLoop({ sr: 44100, harm: [1, 0.6, 0.45, 0.3, 0.2] }), b = c.createBuffer(1, L.data.length, 44100), s = c.createBufferSource(), l = c.createBiquadFilter(), g = c.createGain(); b.copyToChannel(L.data, 0); s.buffer = b; s.loop = true; l.type = 'lowpass'; l.frequency.value = 900; g.gain.value = 0; s.connect(l).connect(g).connect(S.fx); s.start(); this.hum = { s, g, base: L.base }; }
     this.hum.s.playbackRate.setTargetAtTime((96 + 22 * v) / this.hum.base, now, 0.08); this.hum.g.gain.setTargetAtTime(v ? 0.16 : 0, now, v ? 0.05 : 0.04);
   }
   // ruch w hali: podnośnik, maska, wciągarka. Wołane co klatkę z garażu.
