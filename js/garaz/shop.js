@@ -8,6 +8,7 @@ import { Junk } from './junk.js';
 import { Orders } from './orders.js';
 import { Faults } from './faults.js';
 import { BALANCES, MASS, massPaint, massText, massTune, share } from './balance.js';
+import { fold } from './guide.js';
 import { isClient } from '../wyscig/jobs.js';
 
 export const SERVICE = 400, START_MONEY = 14000, MAX_PROJECTS = 8;
@@ -21,7 +22,6 @@ const ICON = { bench: 'M20 5 16 9l-3-3 4-4a6 6 0 0 0-8 7l-7 8 5 5 8-7a6 6 0 0 0 
 // jedna linia danych technicznych na karcie
 const FACT = { engine: (v) => `${v.cyl === 4 && v.lay === 'w' ? '2 wirniki' : v.cyl + (v.cyl < 5 ? ' cylindry' : ' cylindrów')}, ${Math.round(v.kw / 0.7355)} KM, ${v.nm} Nm, ${v.mass} kg`, gearbox: (v) => `${v.r.length} biegów, do ${v.cap} Nm`, turbo: (v) => (v.max ? `do ${pl(v.max)} bar` : ''), sc: (v) => (v.max ? `do ${pl(v.max)} bar` : ''), susp: (v) => `skok ${Math.round(v.travel * 1000)} mm` }, fact = (k, v) => FACT[k]?.(v) || '';
 const warn = (q, st) => (st.slip ? `<small class="warn">Moment przekracza ${GEARBOXES[q.gearbox].cap} Nm skrzyni</small>` : '');
-const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/<[^>]*>|\u00a0/g, ' ');
 // działy sklepu
 const DEPS = [['Silnik', ['engine', 'stage', 'cool']], ['Doładowanie', ['turbo', 'sc']], ['Powietrze i zapłon', ['intake', 'exh', 'ecu']], ['Przeniesienie napędu', ['gearbox', 'clutch', 'drive', 'diff']], ['Podwozie', ['susp', 'brk', 'tyre']], ['Nadwozie', ['kit', 'light']]], SHOP = DEPS.flatMap((d) => d[1]);
 // gotowe ustawienia napędu 4x4: [nazwa, przód %, blokada %], wzorowane na autach z epoki (źródła w README)
@@ -44,7 +44,7 @@ export class Shop {
   constructor(o) {
     Object.assign(this, o); this.tab = 'home'; this.wr = 13; this.tools = new Tools(this.snd); this.cache = new Map(); this.G = this.g.garage; this.held = -1; this.dep = this.kind = 'engine'; this.find = ''; this.only = 'all'; this.ord = 'cat'; this.draft = {}; this.ear = new Audition(this.snd); this.bench = new Bench(this); this.orders = new Orders(this); this.junk = new Junk(this); this.faults = new Faults(this); this.G.hurt = () => this.faults.dmg(); this.fee = SERVICE; this.pics = new Map(); this.G.take(this.wr);
     this.G.on = (t, a, b) => { if (t === 'done') this.fitted(a, b); if (t === 'step') this.stepUi(a, b); if (t === 'fire') this.fire(); };
-    $('gtabs').onclick = (e) => { const b = e.target.closest('[data-g]'); if (b) this.nav(b.dataset.g); };
+    $('gtabs').onclick = (e) => { const b = e.target.closest('[data-g]'); if (b) return this.nav(b.dataset.g); if (e.target.closest('[data-a=guide]')) this.guide(this.tab); };
     $('gbody').addEventListener('click', (e) => this.click(e)); $('gbody').addEventListener('input', (e) => this.slide(e)); $('gbody').addEventListener('change', (e) => this.change(e)); $('gout').onclick = () => this.exit(false); $('gdrive').onclick = () => this.exit(true); $('gcity').onclick = () => this.exit('city');
     $('wr').innerHTML = WRENCHES.map((w, i) => `<button data-w="${w}" aria-pressed="false" aria-label="Klucz ${w}">${wrenchSvg(w)}<b>${w}</b></button>`).join(''); $('wr').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b) this.wrench(+b.dataset.w); };
     $('tags').onclick = (e) => { const f = e.target.closest('[data-flaw]'); if (f) return this.faults.show(this.faults.sel === f.dataset.flaw ? null : f.dataset.flaw); const b = e.target.closest('[data-slot]'); if (!b) return; if (b.dataset.out) this.bench.take(b.dataset.out); else this.pick(b.dataset.slot); };
@@ -79,7 +79,7 @@ export class Shop {
   // ---------- panel części ----------
   draw() {
     const p = this.p, s = this.stat(p); $('gname').textContent = p.name; $('gbase').textContent = BASES[p.base].name + ', ' + (has(p, 'engine') ? this.nm('engine', p.engine) : 'bez silnika'); $('gcash').textContent = this.S.free ? 'Części za darmo' : cash(this.db.money);
-    const home = this.tab === 'home'; $('gtabs').hidden = home; $('gtabs').innerHTML = home ? '' : `<button data-g="${this.back || 'home'}"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg>${this.back ? TABS[this.back] : 'Garaż'}</button><h3>${TABS[this.tab]}</h3>`;
+    const home = this.tab === 'home'; $('gtabs').hidden = home; $('gtabs').innerHTML = home ? '' : `<button data-g="${this.back || 'home'}"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg>${this.back ? TABS[this.back] : 'Garaż'}</button><h3>${TABS[this.tab]}</h3><button class="ask" data-a="guide">Poradnik</button>`;
     const go = !p.out.length && !p.free.length; $('gstat').innerHTML = [[go ? s.hp : '–', 'KM'], [go ? s.nm : '–', 'Nm'], [nb(s.m - (has(p, 'engine') ? 0 : ENGINES[p.engine].mass)), 'kg'], [go && s.t100 ? pl(s.t100) : '–', 's do 100'], [Math.round(s.stop), 'm hamowania']].map(([v, n]) => `<span><b>${v}</b>${n}</span>`).join(''); this.orders.strip(p, s); $('gbody').innerHTML = this[{ home: 'homeTab', tune: 'tuneTab', look: 'lookTab', project: 'projectTab', bench: 'benchTab', store: 'storeTab', own: 'ownTab', jobs: 'jobsTab', junk: 'junkTab', mend: 'mendTab', fix: 'fixTab' }[this.tab] || 'partsTab'](p, s); if (this.tab === 'tune' || this.tab === 'own') this.curve(); this.bench.show(this.tab === 'bench' && !$('garage').hidden); this.tags(); if (SHOP.includes(this.tab)) this.head(); this.photos();
   }
   homeTab(p) {
@@ -107,7 +107,7 @@ export class Shop {
   // odświeża samą półkę, żeby pole szukania nie traciło kursora
   sift() { const p = this.p, h = this.shelfHtml(p); $('shelf').innerHTML = h; $('none').hidden = !!h; $('lead0').hidden = !!this.find.trim(); this.head(); this.photos(); }
   // szukanie wychodzi poza dział, więc nagłówek i zaznaczenie w spisie to pokazują
-  head() { const all = !!this.find.trim(); $('gtabs').lastElementChild.textContent = all ? 'Wyniki szukania' : TABS[this.tab]; for (const b of $('gbody').querySelectorAll('.deps [data-g]')) b.setAttribute('aria-current', String(!all && b.dataset.g === this.tab)); }
+  head() { const all = !!this.find.trim(); $('gtabs').querySelector('h3').textContent = all ? 'Wyniki szukania' : TABS[this.tab]; for (const b of $('gbody').querySelectorAll('.deps [data-g]')) b.setAttribute('aria-current', String(!all && b.dataset.g === this.tab)); }
   partsTab(p) {
     const k = this.tab, n = SHOP.reduce((a, q) => a + this.goods(q, p).filter(([id]) => id !== 'none').length, 0), h = this.shelfHtml(p), cap = pl(capOf(p), 2);
     const lead = { engine: `Każdy silnik wejdzie do każdego auta. Ciężki przód gorzej skręca, a mocny silnik potrzebuje skrzyni, która to wytrzyma: twoja przenosi ${GEARBOXES[p.gearbox].cap} Nm.`, stage: `Przebudowa tego, co jest w aucie: ${this.nm('engine', p.engine)}. Mocniejsze wnętrze znosi wyższe ciśnienie.`, turbo: `Twój silnik zniesie ${cap} bar${p.psc ? `, z czego ${pl(p.psc, 2)} bierze kompresor` : ''}. Granicę podnoszą kute tłoki i chłodzenie.`, sc: `Pasek napędza go od razu, ale zabiera moc. Silnik zniesie ${cap} bar łącznie z turbo.`, cool: 'Chłodniejsze powietrze pozwala na wyższe ciśnienie.', intake: 'Więcej powietrza to moc na wysokich obrotach.', exh: 'Luźniejszy wydech dodaje moment, zbija masę i zmienia głos auta.', ecu: 'Mapa wtrysku i zapłonu oraz ogranicznik obrotów.', gearbox: 'Skrzynia przenosi tylko tyle momentu, ile wytrzyma. Nadmiar przepada.', clutch: 'Im lżejsze sprzęgło, tym krótsza przerwa w napędzie przy zmianie biegu.', diff: 'Szpera pilnuje, żeby moc nie uciekała kołem, które się ślizga.', susp: 'Cztery konstrukcje. Różnią się skokiem, przyczepnością i masą.', drive: 'Podział momentu ustawisz w dziale Regulacja.', brk: 'Mocniejsze hamulce później ślizgają koła.', tyre: 'Dobierz mieszankę do odcinka. Złe opony kosztują więcej niż brak mocy.', kit: 'Docisk trzyma auto w szybkich łukach, ale rośnie opór powietrza.', light: 'Mniej kilogramów pomaga w każdym zakręcie i przy każdym hamowaniu.' }[k];
