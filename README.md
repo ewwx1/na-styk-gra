@@ -6,7 +6,7 @@ Przeglądarkowa gra rajdowa. Zbuduj auto w garażu, śruba po śrubie, i przejed
 
 ![Auto na odcinku Bory](podglad.jpg)
 
-Wersja 1.35.3. Najlepiej działa na komputerze z klawiaturą albo padem, w Chrome lub Edge. Postępy zapisują się w Twojej przeglądarce. Sterowanie jest opisane w menu gry.
+Wersja 1.36.0. Najlepiej działa na komputerze z klawiaturą albo padem, w Chrome lub Edge. Postępy zapisują się w Twojej przeglądarce. Sterowanie jest opisane w menu gry.
 
 ## Autorzy i prawa
 
