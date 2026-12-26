@@ -69,7 +69,7 @@ export class City {
   jump(id) { if (this.ui() === 'race') return this.travel(id); if (this.ui() !== 'menu' || !this.on || this.g.loading) return; this.next = id; this.ride(); this.next = null; }
   // przeniesienie auta w miejsce z mapy: od razu na start odcinka albo na skraj strefy
   travel(id) {
-    const g = this.g, R = this.R, T = g.T; $('panel').hidden = true; g.mode = 'race'; g.acc = 0; if (R.runs.some((r) => r.id === id)) return this.begin(id); const z = R.zones.find((q) => q.id === id); if (!z) return; R.quit(); let bi = 0, bd = 1e9; for (let i = 0; i < T.n; i += 3) { const d = Math.abs(Math.hypot(T.x[i] - z.x, T.z[i] - z.z) - z.r - 14); if (d < bd && T.w[i] > 3.6 && !T.hov[i] && T.surf[i] !== 0) { bd = d; bi = i; } }
+    const g = this.g, R = this.R, T = g.T; $('panel').hidden = true; g.mode = 'race'; g.acc = 0; g.tutor.event('travel'); if (R.runs.some((r) => r.id === id)) return this.begin(id); const z = R.zones.find((q) => q.id === id); if (!z) return; R.quit(); let bi = 0, bd = 1e9; for (let i = 0; i < T.n; i += 3) { const d = Math.abs(Math.hypot(T.x[i] - z.x, T.z[i] - z.z) - z.r - 14); if (d < bd && T.w[i] > 3.6 && !T.hov[i] && T.surf[i] !== 0) { bd = d; bi = i; } }
     R.reset(); this.show(null); T.layer(1e9); const C = g.car, inn = (z.x - T.x[bi]) * Math.sin(T.h[bi]) + (z.z - T.z[bi]) * Math.cos(T.h[bi]) < 0; C.idx = bi; C.p = [T.x[bi], T.y[bi] + 1, T.z[bi]]; C.R[2] = Math.sin(T.h[bi]) * (inn ? -1 : 1); C.R[8] = Math.cos(T.h[bi]) * (inn ? -1 : 1); R.home(C); g.save(); g.camReset = true; this.end();
   }
 
@@ -101,7 +101,7 @@ export class City {
     if (this.ui() !== 'race' || !this.on) return; const g = this.g; if (g.mode === 'race' || g.mode === 'count') { g.was = g.mode; g.mode = 'pause'; } if (g.mode !== 'pause') return;
     this.panel(`<h2>Warszawa</h2><div id="cbox"><canvas id="cbig" tabindex="0" aria-label="Mapa miasta z nazwami ulic"></canvas><div id="czoom"><button data-city="zin" aria-label="Przybliż">+</button><button data-city="zout" aria-label="Oddal">−</button><button data-city="zme">Ja</button><button data-city="zall">Całe miasto</button></div></div><p id="cnote" role="status"></p>
       <ul id="ckey"><li><i class="cpin">1</i>Odcinek na czas</li><li><i class="cpin z">D</i>Strefa driftu</li><li><i class="cpin g">G</i>Garaż</li><li><i class="cs"></i>Ważne miejsce</li><li><i class="cd"></i>Szuter</li></ul>
-      <div class="btns"><button data-a="resume">Wróć do jazdy</button><button data-city="traffic">Ruch uliczny: ${this.db.city.calm ? 'wyłączony' : 'włączony'}</button><button data-city="garage">Garaż</button></div>${this.list()}<p><small>Mapa: © współtwórcy OpenStreetMap, ODbL.</small></p>`); $('card').classList.add('wide', 'board'); this.board = new Board(this, $('cbig'), (m) => m && this.pick(m.id), (m) => this.note(m)); this.note(null); $('card').querySelector('[data-a=resume]').focus({ preventScroll: true });
+      <div class="btns"><button data-a="resume">Wróć do jazdy</button><button data-city="traffic">Ruch uliczny: ${this.db.city.calm ? 'wyłączony' : 'włączony'}</button><button data-city="garage">Garaż</button></div>${this.list()}<p><small>Mapa: © współtwórcy OpenStreetMap, ODbL.</small></p>`); $('card').classList.add('wide', 'board'); this.board = new Board(this, $('cbig'), (m) => m && this.pick(m.id), (m) => this.note(m)); if (this.g.tutor.part) this.board.whole(); this.note(null); $('card').querySelector('[data-a=resume]').focus({ preventScroll: true });
   }
   // wskazane miejsce: opis i wynik
   note(m) {
