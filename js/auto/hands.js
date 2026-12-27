@@ -187,6 +187,43 @@ export function regrip(q, wheel, dt) {
   }
 }
 
+// ---------- cień rąk ----------
+// Mała mapa głębi tylko dla dłoni i rękawów, w układzie kabiny, więc ostrość (ok. 2 mm) nie zależy od słońca trasy.
+// Światło idzie od słońca trasy (przycięte tak, żeby zawsze padało z góry), a w garażu od okna kierowcy. Próbkują ją materiały kabiny.
+const TO_LIGHT = V(0.55, 0.78, -0.30).normalize(), MID = V(0.22, 0.93, 0.12), SIZE = 512;
+function shadows(G, own, dy, parts, local) {
+  const rt = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthTexture: new THREE.DepthTexture(SIZE, SIZE) }), cam = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0.05, 1.45), scene = new THREE.Scene();
+  const mid = MID.clone(); mid.y += dy; cam.up.set(0, 0, 1);
+  const lightVP = new THREE.Matrix4(), dir = V(), aim = (to) => { cam.position.copy(mid).addScaledVector(to, 0.7); cam.lookAt(mid); cam.updateMatrixWorld(); lightVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); };
+  const depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), twins = parts.map((o) => { const m = new THREE.Mesh(o.geometry, depth); m.matrixAutoUpdate = false; m.frustumCulled = false; scene.add(m); return [o, m]; });
+  const inv = new THREE.Matrix4(), u = { uHandMap: { value: rt.depthTexture }, uHandM: { value: new THREE.Matrix4() } };
+  const skip = new Set(parts.flatMap((o) => o.material));
+  for (const m of own) {
+    if (!m.isMeshStandardMaterial || skip.has(m)) continue;
+    const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+    m.onBeforeCompile = (s, r) => {
+      prev.call(m, s, r); Object.assign(s.uniforms, u);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uHandM; varying vec4 vHand;').replace('#include <project_vertex>', '#include <project_vertex>\nvHand=uHandM*(modelMatrix*vec4(transformed,1.));');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D uHandMap; varying vec4 vHand;').replace('#include <opaque_fragment>', `
+        { vec3 h=vHand.xyz*.5+.5; if(all(greaterThan(h,vec3(0.)))&&all(lessThan(h,vec3(1.)))){ float o=0.; for(int i=0;i<8;i++){ float a=float(i)*2.3999, r=(float(i)+.5)/8.; o+=step(texture2D(uHandMap,h.xy+vec2(cos(a),sin(a))*r*.011).x,h.z-.004); } outgoingLight*=1.-.7*o/8.*(1.-smoothstep(.0,.35,h.z-texture2D(uHandMap,h.xy).x)*.5); } }
+        #include <opaque_fragment>`);
+    };
+    m.customProgramCacheKey = () => key + '-hand'; m.needsUpdate = true;
+  }
+  const q = new THREE.Quaternion(), p = V();
+  return {
+    target: rt,
+    cast(renderer, sun) {
+      G.updateWorldMatrix(true, false);
+      if (sun) { G.getWorldQuaternion(q).invert(); dir.fromArray(sun).normalize().applyQuaternion(q); dir.y = Math.max(dir.y, 0.6); aim(dir.normalize()); } else aim(TO_LIGHT);
+      u.uHandM.value.multiplyMatrices(lightVP, inv.copy(G.matrixWorld).invert());
+      for (const [o, m] of twins) { let n = o, on = true; m.matrix.identity(); for (; n && n !== G; n = n.parent) { n.updateMatrix(); m.matrix.premultiply(n.matrix); on &&= n.visible; } m.visible = on; m.matrixWorldNeedsUpdate = true; }
+      const was = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(was);
+    },
+    dispose() { rt.depthTexture.dispose(); rt.dispose(); depth.dispose(); },
+  };
+}
+
 export function buildHands({ car, G, std, own, rig }) {
   const { dy, spec } = car, kind = clamp(spec.gloves | 0, 0, GLOVES.length - 1), Gl = GLOVES[kind], acc = car.mats.accent.color, root = new THREE.Group(); G.add(root);
   const tx = (t, k) => { const c = t.clone(); c.repeat.set(k, k); c.needsUpdate = true; own.push(c); return c; };
@@ -199,22 +236,19 @@ export function buildHands({ car, G, std, own, rig }) {
   const jacket = new THREE.Color(spec.base === 'delta' ? '#1e2638' : spec.base === 'p911' ? '#33372a' : '#4a4a37'), rib = jacket.clone().multiplyScalar(0.5), cuff = Gl.gauntlet ? new THREE.Color(Gl.color) : null;
   const FORE = 0.265, UPPER = 0.305, fore = sleeve(FORE, 0.041, 0.031, jacket, cuff ? acc : rib, cuff, Gl.gauntlet ? 0.0325 : 0.031), upper = sleeve(UPPER, 0.050, 0.043, jacket, rib, null, 0), joint = new THREE.SphereGeometry(0.042, 24, 16);
   joint.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: joint.attributes.position.count }, () => [jacket.r, jacket.g, jacket.b]).flat(), 3));
-  // cień styku: ciemny rękaw na wieńcu tuż przy dłoni, niezależny od słońca; nie rusza kanału alfa, który znaczy własne auto
-  const shade = new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: false, transparent: true, depthWrite: false, alphaMap: canvasTex('soft', (x) => { const g = x.createLinearGradient(0, 0, 256, 0); g.addColorStop(0, '#000'); g.addColorStop(0.28, '#999'); g.addColorStop(0.5, '#fff'); g.addColorStop(0.72, '#999'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); }), opacity: 0.55, blending: THREE.CustomBlending, blendSrc: 204 /* SrcAlphaFactor, którego przycięte three nie eksportuje */, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); own.push(shade);
   const hands = [1, -1].map((s) => {
     const grip = new THREE.Group(), ang = new THREE.Group(), arm = mesh(fore, cloth, root), up = mesh(upper, cloth, root), el = mesh(joint, weave, root);
     const hand = mesh(paint(left, Gl, acc, s < 0), [skin, holes], grip); rig.wheel.add(ang); ang.add(grip); grip.position.x = s * rig.R;
-    // łuk cienia: kawałek obręczy trochę grubszy od wieńca; rurka biegnie po u, więc gradient gaśnie na końcach
-    const arc = 0.78, sh = new THREE.Mesh(new THREE.TorusGeometry(rig.R, rig.tube + 0.0009, 10, 24, arc), shade); sh.rotation.z = (s > 0 ? 0 : Math.PI) - arc / 2 - s * 0.03; ang.add(sh);
-    return { s, ang, grip, hand, arm, up, el, sh, off: 0, lift: 0, move: null, away: false, S: V(0.35 + s * 0.215, 0.875 + dy, -0.27), pole: V(s * 0.55, -0.83, -0.05).normalize(), W: V(), E: V() };
+    return { s, ang, grip, hand, arm, up, el, off: 0, lift: 0, move: null, away: false, S: V(0.35 + s * 0.215, 0.875 + dy, -0.27), pole: V(s * 0.55, -0.83, -0.05).normalize(), W: V(), E: V() };
   });
   const right = hands[1], onKnob = mesh(paint(knob, Gl, acc, false), [skin, holes], root); onKnob.visible = false;
   const q = new THREE.Quaternion(), qw = new THREE.Quaternion(), qk = new THREE.Quaternion(), up = V(0, 1, 0), tmp = V(), pw = V(), pk = V(), kw = V(), tmpW = V(), ew = V().fromArray(left.pose.wrist);
   const local = (o, out, quat) => { let p = o; out.set(0, 0, 0); quat.identity(); for (; p && p !== G; p = p.parent) { p.updateMatrix(); out.applyMatrix4(p.matrix); quat.premultiply(p.quaternion); } return out; }; // położenie i obrót w układzie kabiny
   let T = 0, speed = 0, brake = 0, reach = 0, t = 0, gear = null, bob = 0;
   const limb = (m, a, b, len) => { tmp.copy(b).sub(a); const l = tmp.length(); m.position.copy(a); m.scale.set(1, l / len, 1); m.quaternion.setFromUnitVectors(up, tmp.divideScalar(l)); };
+  const shade = shadows(G, own, dy, [...hands.flatMap((h) => [h.hand, h.arm, h.up, h.el]), onKnob]);
   return {
-    hands, onKnob,
+    hands, onKnob, shade,
     // wheel: kąt kierownicy, który właśnie dostał wieniec; zwraca true, gdy drążek może się ruszyć
     update(C, dt, wheel) {
       const k = (r) => 1 - Math.exp(-dt * r), v = Math.abs(C.speed || 0); T += dt;
@@ -222,19 +256,20 @@ export function buildHands({ car, G, std, own, rig }) {
       // szorstkość nawierzchni pod kołami: asfalt prawie gładko, szuter i pobocze mocno
       const surf = C.wheels?.reduce((a, w) => a + (w.surf === 4 ? 0.25 : w.surf === 1 ? 0.45 : w.surf === 3 ? 1.6 : 1), 0) / 4 || 0, amp = clamp(v / 28, 0, 1) * surf * 0.0011 + clamp(v, 0, 1) * 0.00012;
       bob = amp * (Math.sin(T * 61) * 0.55 + Math.sin(T * 37 + 1.3) * 0.45);
-      if (gear === null) gear = C.gear; if (C.gear !== gear) { gear = C.gear; if (v > 0.5) reach = 0.36; } reach = Math.max(0, reach - dt); t += ((reach > 0 ? 1 : 0) - t) * k(reach > 0 ? 24 : 15); if (t < 0.002) t = 0;
+      const now = C.fwd < -0.6 ? 'R' : C.gear; if (gear === null) gear = now; if (now !== gear) { gear = now; if (v > 0.5) reach = 0.42; } reach = Math.max(0, reach - dt); t += ((reach > 0 ? 1 : 0) - t) * k(reach > 0 ? 24 : 15); if (t < 0.002) t = 0;
       right.away = t > 0.15;
       regrip(hands, wheel, dt);
       for (const h of hands) {
         h.ang.rotation.z = h.s * rig.grip + h.off; h.grip.position.set(h.s * (rig.R + h.lift * 0.018), h.s * bob * 0.6, -h.lift * 0.035 + bob);
-        h.sh.visible = !h.move && !(h.s < 0 && t > 0.2);
         local(h.grip, pw, qw); h.W.copy(ew); h.W.x *= h.s; h.W.applyQuaternion(qw).add(pw);
         if (h.s < 0) {
           const use = t > 0.5; onKnob.visible = use; h.hand.visible = !use;
           if (t > 0) {
-            local(rig.lever, pk, qk); kw.fromArray(rig.knob).applyQuaternion(qk).add(pk); onKnob.position.copy(kw); onKnob.quaternion.identity().slerp(qk, 0.5);
-            const hover = tmp.copy(pw).lerp(kw, t); hover.y += Math.sin(t * Math.PI) * 0.035; // łuk nad tunelem
-            const wk = V().fromArray(knob.pose.wrist).applyQuaternion(onKnob.quaternion).add(kw);
+            local(rig.lever, pk, qk); kw.fromArray(rig.knob).applyQuaternion(qk).add(pk); onKnob.position.copy(kw);
+            const hover = V().copy(pw).lerp(kw, t); hover.y += Math.sin(t * Math.PI) * 0.035; // łuk nad tunelem
+            // nadgarstek na gałce ma patrzeć w stronę łokcia, inaczej przebija rękaw
+            const wk = V().fromArray(knob.pose.wrist), dirW = wk.clone().normalize(), guess = elbow(h.S, tmp.copy(kw).addScaledVector(dirW, wk.length()), UPPER, FORE, h.pole);
+            onKnob.quaternion.setFromUnitVectors(dirW, guess.sub(kw).normalize()); wk.applyQuaternion(onKnob.quaternion).add(kw);
             h.W.lerp(wk, t); h.W.y += Math.sin(t * Math.PI) * 0.035;
             if (use) onKnob.position.copy(hover); else { local(h.ang, pk, qk); h.grip.position.copy(hover).sub(pk).applyQuaternion(qk.invert()); }
           }

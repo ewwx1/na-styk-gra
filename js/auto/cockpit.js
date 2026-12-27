@@ -7,6 +7,7 @@ import { cabinOf } from './wnetrza.js';
 import { drawDials, sizeOf, A0, A1 } from './zegary.js';
 import { clamp, lerp } from '../noise.js';
 
+const KNOB = 0.29; // wysokość gałki nad przegubem: długi rajdowy drążek, żeby zmianę biegu było widać zza kierownicy
 export const EYE = [0.35, 1.165, -0.17]; // oczy kierowcy; x dodatni to lewa strona auta
 const FN = '"Saira Extra Condensed","Arial Narrow",sans-serif';
 const tex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); f(x); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return [t, x]; };
@@ -26,24 +27,25 @@ export function buildCockpit(car, amb = [0.5, 0.5, 0.5], season = '', exposure =
   const nm = mask(new THREE.MeshBasicMaterial({ color: new THREE.Color(CL.needle).multiplyScalar(lum * 2.4) })); own.push(nm); const ndl = [CL.tach, CL.speed].map((d) => { const q = new THREE.Group(); q.position.set(d.x, d.y, 0.001); add(new THREE.PlaneGeometry(0.0034, d.r).translate(0, d.r * 0.39, 0), nm, q); add(new THREE.CircleGeometry(d.r * 0.14, 20), dark, q, M4(0, 0, 0.0006)); bin.add(q); return q; });
   const [ti, ix] = tex(128, 192, () => {}); const im = mask(new THREE.MeshBasicMaterial({ map: ti, color: new THREE.Color().setScalar(lum) })); own.push(im); add(new THREE.PlaneGeometry(0.026, 0.038), im, bin, M4(CL.info.x, CL.info.y, 0.0018)); let shown = ''; const info = (g, n, hot) => { const k = g + '/' + n + hot; if (k === shown) return; shown = k; ix.fillStyle = '#0b0c0e'; ix.fillRect(0, 0, 128, 192); for (let i = 0; i < 5; i++) { ix.fillStyle = i < n ? (hot ? '#ff3b1a' : i < 3 ? '#5fd35a' : '#ffb02e') : '#25282e'; ix.beginPath(); ix.arc(16 + i * 24, 20, 9, 0, 7); ix.fill(); } ix.fillStyle = hot ? '#ff5a2a' : '#ffd9a0'; ix.font = `800 158px ${FN}`; ix.textAlign = 'center'; ix.textBaseline = 'middle'; ix.fillText(g, 64, 118); ti.needsUpdate = true; };
   // tunel z lewarkiem, pokrętła i siatka schowka
-  add(rbox(0.20, 0.16, 0.52, 0.04), dark, G, M4(0, 0.63 + dy, 0.10)); const lev = new THREE.Group(); lev.position.set(0.03, 0.70 + dy, 0.12); G.add(lev); add(new THREE.CylinderGeometry(0.008, 0.010, 0.21, 12), K.knob === 'rally' ? steel : dark, lev, M4(0, 0.10, 0)); add(new THREE.SphereGeometry(0.026, 20, 14), dark, lev, M4(0, 0.215, 0)); add(new THREE.TorusGeometry(0.018, 0.0018, 8, 24), K.knob === 'rally' ? acc : steel, lev, M4(0, 0.232, 0, Math.PI / 2)); add(lathe0(), dark, lev);
+  add(rbox(0.20, 0.16, 0.52, 0.04), dark, G, M4(0, 0.63 + dy, 0.10)); const lev = new THREE.Group(); lev.position.set(0.03, 0.72 + dy, 0.17); G.add(lev); add(new THREE.CylinderGeometry(0.008, 0.010, KNOB - 0.005, 12), K.knob === 'rally' ? steel : dark, lev, M4(0, KNOB / 2 - 0.005, 0)); add(new THREE.SphereGeometry(0.026, 20, 14), dark, lev, M4(0, KNOB, 0)); add(new THREE.TorusGeometry(0.018, 0.0018, 8, 24), K.knob === 'rally' ? acc : steel, lev, M4(0, KNOB + 0.017, 0, Math.PI / 2)); add(lathe0(), dark, lev);
   const inside = buildInterior({ car, G, std, own, acc });
   // z fotela lakier maski i błotników odbija mniej i szerzej, żeby słońce i śnieg nie wypalały kadru
   const shiny = [car.mats.body, car.mats.paint, car.mats.accent], was = shiny.map((m) => [m.envMapIntensity, m.clearcoatRoughness]), calm = (on) => shiny.forEach((m, i) => { m.envMapIntensity = was[i][0] * (on ? 0.6 : 1); m.clearcoatRoughness = on ? 0.3 : was[i][1]; });
   // lusterka boczne: niebo, linia drzew, droga i własny bok; obraz stały, bo drugi przebieg sceny kosztowałby klatki
   const [ta, tb, ra, rb, rd] = { winter: ['#46545c', '#7d8a92', '#cfd6da', '#b9c2c8', '#dde2e4'], desert: ['#8f6a4b', '#a98560', '#c9a273', '#ab855c', '#d8b68a'] }[season] || ['#3d4a36', '#4d553f', '#8a8172', '#6b6458', '#a89d8b'], lm = (amb[0] + amb[1] + amb[2]) / 3; for (const [x, y, z, s] of S.mir) { const [t] = tex(256, 160, (c) => { const g = c.createLinearGradient(0, 0, 0, 160); g.addColorStop(0, '#dfe7ee'); g.addColorStop(0.42, '#b9c4c9'); g.addColorStop(0.43, ta); g.addColorStop(0.58, tb); g.addColorStop(0.59, ra); g.addColorStop(1, rb); c.fillStyle = g; c.fillRect(0, 0, 256, 160); c.fillStyle = ta; for (let i = 0; i < 40; i++) { c.beginPath(); c.ellipse(i * 6.6, 68, 8, 7 + (i * 37 % 13), 0, 0, 7); c.fill(); } c.fillStyle = rd; c.beginPath(); c.moveTo(120, 94); c.lineTo(136, 94); c.lineTo(200, 160); c.lineTo(40, 160); c.fill(); c.fillStyle = '#' + car.mats.paint.color.getHexString(); const e = s > 0 ? 256 : 0, q = -s; c.beginPath(); c.moveTo(e, 40); c.lineTo(e + q * 46, 78); c.lineTo(e + q * 62, 160); c.lineTo(e, 160); c.fill(); c.fillStyle = 'rgba(10,12,16,.75)'; c.beginPath(); c.moveTo(e, 40); c.lineTo(e + q * 40, 74); c.lineTo(e, 84); c.fill(); }); const m = mask(new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color().setScalar(lm < 0.1 ? 0.025 : Math.min(1.6, lm * 1.5)) })); own.push(m); add(new THREE.CircleGeometry(1, 40), m, G, M4(x, y + dy, z - 0.0615, 0, Math.PI + s * 0.12, 0, [0.077, 0.047, 1])); }
   // ręce: chwyt na wieńcu, przekładanie i sięganie do gałki (hands.js)
-  const hands = buildHands({ car, G, std, own, rig: { wheel: sw, R: 0.168, tube: (spec.swh | 0) || K.wheel === 'rally' ? 0.0162 : 0.0148, grip: 0.20, lever: lev, knob: [0, 0.215, 0] } });
+  const hands = buildHands({ car, G, std, own, rig: { wheel: sw, R: 0.168, tube: (spec.swh | 0) || K.wheel === 'rally' ? 0.0162 : 0.0148, grip: 0.20, lever: lev, knob: [0, KNOB, 0] } });
   car.chassis.add(G); G.visible = false; let st = 0, rpm = 0, lx = 0, lz = 0, free = true;
   return {
     group: G, hands, dim: 1, show(on) { G.visible = on; car.seat(on); calm(on); if (on) cab.value.setRGB(...amb.map((v, i) => v * 0.68 + [0.70, 0.62, 0.52][i] * this.dim)); else cab.value.setRGB(0, 0, 0); },
     update(C, dt) {
       const k = (r) => 1 - Math.exp(-dt * r); st += (C.steer * 4.4 - st) * k(22); sw.rotation.z = st; rpm += (C.rpm - rpm) * k(24); // +x to lewa strona, więc obrót w prawo jest dodatni
       ndl[0].rotation.z = lerp(A0, A1, clamp(rpm / ((Math.ceil(red / 1000) + 1) * 1000), 0, 1)); ndl[1].rotation.z = lerp(A0, A1, clamp(C.speed * 3.6 / top, 0, 1)); const u = rpm / red; info(C.fwd < -0.6 ? 'R' : String(C.gear), clamp(Math.ceil((u - 0.70) / 0.05), 0, 5), u > 0.94);
-      if (free) { const row = C.gear % 2 ? 1 : -1, gx = (C.gear <= 2 ? 1 : C.gear <= 4 ? 0 : -1) * 0.10; lx += (gx - lx) * k(16); lz += (row * 0.14 - lz) * k(16); lev.rotation.set(lz, 0, -lx); }
+      // drążek staje w polu aktualnego biegu, też przy automacie; wsteczny ma własne pole po lewej z przodu
+      if (free) { const rev = C.fwd < -0.6, [gx, row] = rev ? [0.2, 1] : [(C.gear <= 2 ? 1 : C.gear <= 4 ? 0 : -1) * 0.10, C.gear % 2 ? 1 : -1]; lx += (gx - lx) * k(16); lz += (row * 0.14 - lz) * k(16); lev.rotation.set(lz, 0, -lx); }
       free = hands.update(C, dt, st);
     },
-    dispose() { G.traverse((o) => o.geometry?.dispose()); G.removeFromParent(); for (const m of own) { m.map?.dispose(); m.dispose(); } },
+    dispose() { hands.shade.dispose(); G.traverse((o) => o.geometry?.dispose()); G.removeFromParent(); for (const m of own) { m.map?.dispose(); m.dispose(); } },
   };
 }
 const lathe0 = () => new THREE.LatheGeometry([[0.055, 0], [0.040, 0.030], [0.022, 0.055], [0.011, 0.075]].map(([r, y]) => new THREE.Vector2(r, y)), 24);
