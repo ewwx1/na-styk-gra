@@ -88,6 +88,10 @@ export function advise(car, goal, inv = {}) {
     if (q[k] === 'none' || (q[k] === p[k] && has(p, k))) continue;
     items.push({ kind: k, id: q[k], cost: inv[partKey(k, q[k], q.stage)] > 0 ? 0 : cost(k, q[k]), why: why[k] || WHY[k] || '' });
   }
+  // kolejność zakupów: najpierw to, co w przejazdach testowych daje najwięcej czasu za złotówkę (opony i moc), na końcu to, co daje najmniej
+  // pierwsza turbina działa już na seryjnym wnętrzu; większa potrzebuje najpierw mocniejszego wnętrza
+  const order = ['tyre', 'engine', ...(p.turbo === 'none' ? ['turbo', 'stage'] : ['stage', 'turbo']), 'gearbox', 'cool', 'ecu', 'exh', 'intake', 'kit', 'susp', 'drive', 'diff', 'brk'], at = (i) => (order.indexOf(i.kind) + 1 || order.length + 1);
+  items.sort((a, b) => at(a) - at(b));
   const tips = [];
   if (q.turbo !== 'none' && q.boost > (p.turbo === q.turbo ? p.boost : TURBOS[q.turbo].max ? Math.min(0.7, TURBOS[q.turbo].max) : 0) + 0.001) tips.push({ boost: q.boost });
   const out = { p: q, items, tips, total: items.reduce((a, i) => a + i.cost, 0), before: has(p, 'engine') ? Math.round(ptw(p)) : 0, after: Math.round(ptw(q)), stock: BASES[p.base].name };
