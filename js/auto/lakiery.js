@@ -1,4 +1,4 @@
-// Lakiery, powłoki, kolory felg i ozdobne warianty nadwozia. Wszystko tutaj to wygląd: nie zmienia masy ani jazdy.
+// Lakiery, powłoki i kolory felg to sam wygląd. Warianty nadwozia i lampy zmieniają też jazdę (BODY_FX na dole).
 
 // Powłoka: chropowatość i metaliczność lakieru, siła i gładkość bezbarwnego (coat), ziarno metaliku i kolor przelewu perły.
 export const FINISHES = [
@@ -22,7 +22,7 @@ export const rimMetal = (c) => ({ '#b08a45': 0.55, '#c9ccd0': 0.4, '#4a4d53': 0.
 // pasy i numer: pierwsza pozycja zostawia to, co ma wybrane malowanie
 export const DECALS = ['Z malowania', 'Czyste', 'Pasy', 'Pasy i numer'];
 
-// ozdoby nadwozia: pole projektu -> [nagłówek w garażu, nazwy wariantów]
+// części nadwozia: pole projektu -> [nagłówek w garażu, nazwy wariantów]
 export const BODY = {
   bump: ['Zderzaki', ['Seryjne', 'Sportowe', 'Evo']],
   fend: ['Błotniki', ['Seryjne', 'Poszerzone', 'Evo']],
@@ -34,3 +34,28 @@ export const BODY = {
 export const LAMP_SPOTS = ['Na masce', 'Na zderzaku', 'Tu i tu'];
 // Kwatro ze zdjęć ma cztery lampy na zderzaku i dwie na masce, reszta wozi je na masce
 export const lampSpot = (base) => (base === 'quattro' ? 2 : 0);
+
+// Wpływ na jazdę. a: docisk [N na (m/s)^2], cd: opór, m: masa [kg], tw: rozstaw kół [m], gr: mnożnik przyczepności, tq: mnożnik momentu. Skala jak w KITS w parts.js.
+// Liczy się różnica względem auta z fabryki, więc seryjne auto jeździ jak przed zmianą, a zdjęcie fabrycznego spojlera odbiera docisk.
+export const BODY_FX = {
+  bump: [{}, { a: 0.02, cd: 0.001, m: -5 }, { a: 0.05, cd: 0.004, m: 3 }],
+  fend: [{}, { cd: 0.007, m: 6, tw: 0.03, gr: 1.003 }, { cd: 0.012, m: 9, tw: 0.055, gr: 1.005 }],
+  lip: [{}, { a: 0.04, cd: 0.002, m: 2 }, { a: 0.04, cd: 0.002, m: 2 }],
+  hoodv: [{}, { a: 0.01, cd: 0.002, m: -2 }, { cd: 0.006, m: 2, tq: 1.01 }, { a: 0.02, cd: 0.003, m: -5 }],
+  wing: [{}, { a: 0.05, cd: 0.003, m: 3 }, { a: 0.12, cd: 0.009, m: 7 }, { a: 0.18, cd: 0.014, m: 9 }],
+  mirr: [{}, { cd: -0.004 }, { cd: 0.002, m: -3 }],
+};
+// jedna lampa rajdowa: 1,5 kg i opór zależny od miejsca (na masce stoi w strumieniu powietrza)
+export const LAMP_FX = { m: 1.5, cd: [0.002, 0.001, 0.0015] };
+export const factoryBody = (base) => ({ bump: 0, fend: 0, lip: 0, hoodv: 0, mirr: 0, wing: base.look.wing, pods: base.look.pods, lpos: lampSpot(base.id) });
+// suma różnic między częściami projektu a fabrycznymi; keys pozwala policzyć jedną pozycję
+export function bodyFx(p, base, keys = [...Object.keys(BODY_FX), 'pods']) {
+  const f = factoryBody(base), o = { a: 0, cd: 0, m: 0, tw: 0, gr: 1, tq: 1 };
+  for (const k of keys) {
+    if (k === 'pods') { o.m += (p.pods - f.pods) * LAMP_FX.m; o.cd += p.pods * LAMP_FX.cd[p.lpos] - f.pods * LAMP_FX.cd[f.lpos]; continue; }
+    const a = BODY_FX[k][p[k]], b = BODY_FX[k][f[k]];
+    for (const q of ['a', 'cd', 'm', 'tw']) o[q] += (a[q] || 0) - (b[q] || 0);
+    for (const q of ['gr', 'tq']) o[q] *= (a[q] || 1) / (b[q] || 1);
+  }
+  return o;
+}

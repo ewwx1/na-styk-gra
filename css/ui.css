@@ -319,3 +319,6 @@ body.touch #coach{bottom:auto;top:calc(112px + var(--et));width:min(420px,calc(1
 @media (max-width:760px),(max-height:560px){#lab{top:64px;transform:none;font-size:11px;line-height:15px;padding:4px 8px}}
 #garage .gf button{padding-inline:6px;font-size:14px;white-space:nowrap}
 body.tor:has(#panel:not([hidden])) #lab{visibility:hidden}
+
+/* skutek części nadwozia dla jazdy */
+body p.fx { margin: 5px 0 0; font-size: 12px; opacity: .72; }

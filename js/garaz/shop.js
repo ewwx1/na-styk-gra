@@ -2,7 +2,7 @@
 import { free as noLim, held, limPaint, limPick, limTune } from './limit.js';
 import { BASES, ENGINES, STAGES, TURBOS, SCS, GEARBOXES, KITS, KINDS, LIMITS, RIMS, WHEELS, TRIMS, HANDS, OWN, normalize, newProject, livery, stats, dyno, boostMax, pressMax, has, lacks, mounted, partKey, put, settle, capOf, known, range, ownId, zoneOf, blocked, ZONES, buildSpec } from '../auto/parts.js';
 import { PAINTS } from '../auto/lakiery.js';
-import { paintHtml, bodyHtml, lampHtml } from './look.js';
+import { paintHtml, bodyHtml, lampHtml, totalHtml } from './look.js';
 import { Tools } from '../dzwiek/tools.js';
 import { WRENCHES } from './garage.js';
 import { Bench, loose, wrenchSvg } from './bench.js';
@@ -66,7 +66,7 @@ export class Shop {
   }
   get p() { return this.db.projects.find((p) => p.id === this.S.car); }
   set p(v) { const i = this.db.projects.findIndex((p) => p.id === this.S.car); this.db.projects[i] = normalize(v); this.keep(); }
-  stat(p) { const { name, id, liv, paint, acc, wing, pods, num, rim, rimc, hoodv, swh, trim, gloves, bump, fend, lip, mirr, lpos, fin, dec, numc, out, free, ...k } = p, key = JSON.stringify(k); if (!this.cache.has(key)) { if (this.cache.size > 80) this.cache.clear(); this.cache.set(key, stats(p)); } return this.cache.get(key); }
+  stat(p) { const { name, id, liv, paint, acc, num, rim, rimc, swh, trim, gloves, fin, dec, numc, out, free, ...k } = p, key = JSON.stringify(k); if (!this.cache.has(key)) { if (this.cache.size > 80) this.cache.clear(); this.cache.set(key, stats(p)); } return this.cache.get(key); }
   full(p) { return this.stat(noLim(p)).hp; } // moc bez limitu
   brief(p) { const s = this.stat(p), l = lacks(p), u = loose(p); return l ? `Brakuje: ${l}` : u ? `Do dokręcenia: ${u}` : `${s.hp}\u00a0KM, ${perTon(s)}\u00a0KM/t`; }
   // niekompletne albo niedokręcone auto nie wyjeżdża z garażu
@@ -164,7 +164,7 @@ export class Shop {
     return `<h3>Napęd 4x4</h3>${row('split', 'Rozdział napędu: przód / tył', '', () => splitText(p), 'więcej na tył', 'więcej na przód')}${row('lock', 'Blokada centralnego dyferencjału', '', () => lockText(p), 'otwarty', 'spięty')}<div class="seg n2" id="splits">${SPLITS.map((s, i) => `<button data-split="${i}" aria-pressed="${on(s)}">${s[0]}</button>`).join('')}</div><p id="dnote" aria-live="polite">${driveNote(p)}</p>`;
   }
   lookTab(p) {
-    const l = livery(p); return paintHtml(p, l) + bodyHtml(p) + `<h3>Kierownica</h3><div class="seg">${WHEELS.map((n, i) => `<button data-x="swh" data-v="${i}" aria-pressed="${p.swh === i}">${n}</button>`).join('')}</div><h3>Wykończenie kabiny</h3><div class="seg four">${TRIMS.map((n, i) => `<button data-x="trim" data-v="${i}" aria-pressed="${p.trim === i}">${n}</button>`).join('')}</div><h3>Dłonie kierowcy</h3><div class="seg four">${HANDS.map((n, i) => `<button data-x="gloves" data-v="${i}" aria-pressed="${p.gloves === i}">${n}</button>`).join('')}</div><div class="btns"><button data-n="sit">${this.G.sit ? 'Wyjdź z auta' : 'Usiądź za kierownicą'}</button></div>${lampHtml(p)}<p>Wygląd jest darmowy i nie zmienia jazdy. Docisk daje dopiero body kit ze sklepu.</p>`;
+    const l = livery(p); return paintHtml(p, l) + bodyHtml(p) + `<h3>Kierownica</h3><div class="seg">${WHEELS.map((n, i) => `<button data-x="swh" data-v="${i}" aria-pressed="${p.swh === i}">${n}</button>`).join('')}</div><h3>Wykończenie kabiny</h3><div class="seg four">${TRIMS.map((n, i) => `<button data-x="trim" data-v="${i}" aria-pressed="${p.trim === i}">${n}</button>`).join('')}</div><h3>Dłonie kierowcy</h3><div class="seg four">${HANDS.map((n, i) => `<button data-x="gloves" data-v="${i}" aria-pressed="${p.gloves === i}">${n}</button>`).join('')}</div><div class="btns"><button data-n="sit">${this.G.sit ? 'Wyjdź z auta' : 'Usiądź za kierownicą'}</button></div>${lampHtml(p)}${totalHtml(p)}<p>Wszystko tu jest darmowe. Lakier, felgi i kabina to sam wygląd, a zderzaki, błotniki, dokładka, maska, spojler, lusterka i lampy zmieniają też jazdę.</p>`;
   }
   projectTab(p) {
     return `<label class="nm">Nazwa projektu<input type="text" id="pname" maxlength="24" value="${esc(p.name)}"></label><h3>Skład</h3><dl>${Object.keys(KINDS).map((k) => `<dt>${TABS[k]}</dt><dd>${p.out.includes(k) ? 'Wyjęte' : k === 'stage' ? STAGES[p.stage].name : esc(this.nm(k, p[k]))}${k === 'turbo' && p.boost ? ', ' + pl(p.boost, 2) + ' bar' : k === 'sc' && p.psc ? ', ' + pl(p.psc, 2) + ' bar' : ''}</dd>`).join('')}</dl><div class="btns"><button data-n="new">Nowy projekt</button>${this.own().length > 1 && !isClient(p) ? '<button data-n="del">Usuń projekt</button>' : ''}</div>`;

@@ -2,7 +2,7 @@
 // Moce i momenty silników odpowiadają seryjnym jednostkom z epoki. Masy, turbiny i koszty są przybliżone i dobrane pod grę.
 import { clamp } from '../noise.js';
 import { RARE, stateOf, worn } from './used.js';
-import { BODY, DECALS, FINISHES, lampSpot } from './lakiery.js';
+import { BODY, DECALS, FINISHES, lampSpot, bodyFx } from './lakiery.js';
 import { makeCar, placeCar, stepCar, STEP } from './physics.js';
 
 const G = 9.81, RPM = Math.PI / 30;
@@ -268,12 +268,13 @@ export const scAt = (k, rn) => { const S = SCS[k]; return S.max ? 1 - S.shape + 
 
 export function buildSpec(p) {
   p = normalize(p); const b = BASES[p.base], E = ENGINES[p.engine], T = TURBOS[p.turbo], X = GEARBOXES[p.gearbox], U = SUSPS[p.susp], D = DRIVES[p.drive], Q = SCS[p.sc], Eh = EXHS[p.exh], In = INTAKES[p.intake], Cu = ECUS[p.ecu], Br = BRAKES[p.brk], Ty = TYRES[p.tyre], Kt = KITS[p.kit], Co = COOLS[p.cool], Cl = CLUTCHES[p.clutch], Df = DIFFS[p.diff];
-  const m = Math.round(b.body + E.mass + T.mass + X.mass + U.mass + D.mass + Q.mass + Eh.mass + In.mass + Br.mass + Ty.mass + Co.mass + Cl.mass + Df.mass - EXTRA_MASS + LIGHTS[p.light].mass + Kt.mass) + p.ballast, load = GEAR + p.ballast, red = E.red + STAGES[p.stage].red + Cu.red, s = p.stiff / 100, ride = p.ride / 1000, top = p.top / 3.6;
+  const Bf = bodyFx(p, b), tw = Math.max(Kt.tw, Bf.tw);   // błotniki i body kit nie sumują szerokości, liczy się szersze
+  const m = Math.round(b.body + E.mass + T.mass + X.mass + U.mass + D.mass + Q.mass + Eh.mass + In.mass + Br.mass + Ty.mass + Co.mass + Cl.mass + Df.mass - EXTRA_MASS + LIGHTS[p.light].mass + Kt.mass + Bf.m) + p.ballast, load = GEAR + p.ballast, red = E.red + STAGES[p.stage].red + Cu.red, s = p.stiff / 100, ride = p.ride / 1000, top = p.top / 3.6;
   // cięższy silnik przesuwa środek masy do przodu
   const cg0 = clamp(b.cg + (b.rear ? -1 : 1) * (E.mass + Q.mass - ENGINES[b.stock.engine].mass) / (m - p.ballast) * 0.45, Math.min(0.46, b.cg - 0.03), 0.56), cg = cg0 + load * p.lz / 100 / m / b.wb;
-  const spec = { id: b.id, base: b.id, rear: !!b.rear, swh: p.swh, trim: p.trim, gloves: p.gloves, name: p.name, m, wb: b.wb, vwb: b.vwb ?? b.wb, cg, cg0, cgx: -load * p.lx / 100 / m, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
+  const spec = { id: b.id, base: b.id, rear: !!b.rear, swh: p.swh, trim: p.trim, gloves: p.gloves, name: p.name, m, wb: b.wb, vwb: b.vwb ?? b.wb, cg, cg0, cgx: -load * p.lx / 100 / m, bodyCg: b.cg, tw: b.tw + tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, fendW: (tw - Kt.tw) / 2, W: b.W + tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero + Bf.a, cd: 0.5 + Kt.cd + Bf.cd, grip: b.grip * U.grip * (1 - ride * 0.5) * Bf.gr, drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
     idle: E.idle, redline: red, cyl: E.cyl, snd: E.snd, vg: X.r.map((r) => r * top), shiftT: X.shift * Cl.k, cap: X.cap, boost: p.boost, turbo: p.turbo, lag: T.lag * Eh.lag, hold: Cu.lag || 0, pops: !!Cu.pops, intake: In.hi, gbx: X.shift < 0.2 ? 1 : 0, psc: p.psc, sc: Q.type || null, exh: Eh.lvl, press: +(p.boost + p.psc).toFixed(2), front: p.drive === 'awd' ? p.split / 100 : 0, lock: p.drive === 'awd' ? p.lock / 100 : 0,
-    torque: (rpm) => naTorque(p.engine, p.stage, rpm) * Eh.k * Cu.k * Co.k * (In.k + In.hi * clamp(rpm / red, 0, 1) ** 2) * (1 - Q.loss * clamp(rpm / red, 0, 1)), scp: (rn) => p.psc * scAt(p.sc, rn), spool: (rn) => spoolAt(p.turbo, rn),
+    torque: (rpm) => naTorque(p.engine, p.stage, rpm) * Bf.tq * Eh.k * Cu.k * Co.k * (In.k + In.hi * clamp(rpm / red, 0, 1) ** 2) * (1 - Q.loss * clamp(rpm / red, 0, 1)), scp: (rn) => p.psc * scAt(p.sc, rn), spool: (rn) => spoolAt(p.turbo, rn),
     drift: { angle: p.da * Math.PI / 180, hand: p.dh / 100, air: +((p.dp - DRIFT0.dp) / 0.7).toFixed(3), caster: (p.dc - DRIFT0.dc) / 3, diff: p.dd / 100 },
     worn: Object.fromEntries(['engine', 'gearbox', 'susp'].map((k) => [k, 1 - stateOf(p[k])[0] / 100])),   // zużycie części ze złomowiska, tylko dla dźwięku
     inertia: [m * 1.59, m * 1.70, m * 0.5], k: m * 26 * s, pre: m * G / 4 * (1 - s), c: m * 2.72 * U.c * Math.sqrt(s), travel: U.travel + ride * 0.8, rollArm: 0.42 * U.roll * (1 + ride * 3), clear: clamp(1 - ride * 9, 0.6, 1.35), liveries: b.liveries };
