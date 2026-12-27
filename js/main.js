@@ -8,12 +8,12 @@ import { Sound, volumes } from './dzwiek/audio.js';
 import { assistSteer, assistBrake, speedProfile, LEVELS } from './auto/assist.js';
 import { BASES, buildSpec } from './auto/parts.js';
 import { Walk } from './garaz/walk.js';
-import { Modes } from './wyscig/modes.js';
+import { INV, Modes } from './wyscig/modes.js';
 import { ORDER } from './trasa/maps.js';
 import { about, medals, pays } from './wyscig/cup.js';
 import { ZALECANE } from './wyscig/zalecane.js';
 import { broken, worst } from './auto/damage.js';
-import { Progress } from './postepy.js';
+import { Progress, TAG } from './postepy.js';
 import { authors } from './autorzy.js';
 import { Shop, SERVICE, openStore, prize, cash } from './garaz/shop.js';
 import { readJobs, isClient, carId, drive, wage } from './wyscig/jobs.js';
@@ -231,6 +231,8 @@ const guide = new Guide({ panel, card: $('card'), touch: TOUCH, car: proj, facts
 $('gguide').onclick = () => guide.open();
 $('gwalk').onclick = () => { if (!g.garage.job) stroll(true); };
 g.shop = shop; g.walk = walk; menu(); place(); quality(); const linked = location.hash.length > 1, progress = new Progress({ db, key: KEY, panel, cash, freeze: () => { g.manual = true; } }); $('card').addEventListener('click', (e) => progress.click(e)); modes.invited(); progress.arrive();
+// link z zaproszeniem albo z zapisem wklejony w otwartej już grze: przeglądarka sama nie przeładuje strony
+addEventListener('hashchange', () => { if (location.hash.startsWith(INV) || location.hash.startsWith(TAG)) { keep(); location.reload(); } });
 // samouczek; zaproszenie do pokoju i wczytywanie postępów mają pierwszeństwo, wtedy powitanie czeka do następnego razu
 const tutor = g.tutor = new Tutor({ g, db, S, inp, snd, fresh, touch: TOUCH, ui: () => ui, shop, keep, panel, menu, toMenu, garage, toast, frail: () => modes.frail(), ride: () => fonts.then(() => ride(modes.want())), start: () => modes.go() }); if ($('panel').hidden && !linked) tutor.welcome();
 // napisy na autach i banerach rysuje canvas, więc krój musi być gotowy wcześniej

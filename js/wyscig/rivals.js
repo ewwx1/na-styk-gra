@@ -30,6 +30,8 @@ export class Rivals {
   clear() { for (const r of this.all) { r.M.root.removeFromParent(); r.M.dispose(); } this.all = []; }
   drop(id) { const i = this.all.findIndex((r) => r.id === id); if (i < 0) return; const [r] = this.all.splice(i, 1); r.M.root.removeFromParent(); r.M.dispose(); }
   find(id) { return this.all.find((r) => r.id === id); }
+  // ten, kto liczył boty, wyszedł albo łącze padło: przejmujemy je tam, gdzie je ostatnio widzieliśmy
+  adopt(r) { if (r.drive || !r.id.includes('/')) return !!r.drive; r.drive = makeBot(this.g.T, r.C.spec, r.skill || 0.8); r.st = null; r.still = 0; r.C.lane = r.lane = r.C.d || 0; return true; }
 
   // jeden krok fizyki; t: czas wyścigu, race: czy wolno jechać
   step(race, t, me, now) {

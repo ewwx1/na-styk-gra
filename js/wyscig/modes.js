@@ -13,13 +13,14 @@ import { HURT } from '../dzwiek/tools.js';
 const $ = (i) => document.getElementById(i), FRAIL = { easy: 0.6, normal: 1, hard: 1.3 }, BOT = { easy: 0.68, normal: 0.8, hard: 0.95 };
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 // na zwykłej stronie WWW nie ma pokoi Claude, zostaje połączenie bezpośrednie z zaproszeniem w linku
-const WEB = () => !LOCAL && !window.claude, INV = '#gra=', bare = (t) => String(t).trim().split(INV).pop();
+export const INV = '#gra=';
+const WEB = () => !LOCAL && !window.claude, bare = (t) => String(t).trim().split(INV).pop();
 const plural = (n, a, b, c) => (n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c);
 
 export class Modes {
   constructor(o) {
     Object.assign(this, o); const { db, S } = this; if (!['free', 'solo', 'cup', 'net'].includes(S.mode)) S.mode = 'solo'; db.dmg = db.dmg && typeof db.dmg === 'object' ? db.dmg : {}; db.cup = readCup(db.cup); if (db.cup && !db.projects.some((p) => p.id === db.cup.car)) db.cup = null; S.bots = Math.min(MAX - 1, Math.max(0, S.bots ?? 2) | 0); S.pick = CUPS[S.pick] ? S.pick : 'las';
-    this.net = new Net({ state: (id, d) => this.state(id, d), lobby: () => this.lobby(), left: (id) => this.gone(id), lost: () => { const race = this.g.duel && this.ui() === 'race'; this.net.leave(); this.toast(race ? 'Połączenie przerwane, jedziesz dalej z botami' : 'Połączenie z pokojem przerwane', 'bad', 3000); this.menu(); } }); this.net.onJoin = () => { $('panel').hidden = true; this.menu(); }; this.net.onFail = () => this.toast('Przeglądarki nie znalazły drogi do siebie', 'bad', 3500);
+    this.net = new Net({ state: (id, d) => this.state(id, d), lobby: () => this.lobby(), left: (id) => this.gone(id), lost: () => this.lost() }); this.net.onJoin = () => { $('panel').hidden = true; this.menu(); }; this.net.onFail = () => this.toast('Przeglądarki nie znalazły drogi do siebie', 'bad', 3500);
     this.sent = 0; this.seen = {}; this.goN = null; this.sig = {}; addEventListener('pagehide', () => this.net.leave());
     $('modes').onclick = (e) => { const m = e.target.closest('[data-mode]')?.dataset.mode; if (m) { S.mode = m; this.keep(); this.menu(); this.fit(); } };
     $('modes').onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const B = [...$('modes').children], b = B[(B.indexOf(document.activeElement) + d + B.length) % B.length]; b.focus(); b.click(); };
@@ -130,10 +131,15 @@ export class Modes {
   }
   begin(go) {
     const N = this.net, me = N.live ? N.me : 'me', boss = go.ids[0], R = this.g.rivals, list = []; go.ids.slice(0, MAX).forEach((id, i) => { if (id === me) { this.g.slot = i; return; } const d = N.peers.get(id)?.d; if (d) list.push({ id, name: String(d.n || 'Gracz').slice(0, 14), build: d.b, bot: 0, slot: i }); });
-    for (let k = 0; k < Math.min(MAX - go.ids.length, go.bots | 0); k++) list.push({ id: `${boss}/${k}`, name: DRIVERS[k].name, build: { ...newProject(DRIVERS[k].base), liv: 1 }, bot: boss === me ? (BOT[go.lvl] || 0.8) + 0.03 - k * 0.03 : 0, slot: go.ids.length + k, frail: 0.6 });
+    for (let k = 0; k < Math.min(MAX - go.ids.length, go.bots | 0); k++) list.push({ id: `${boss}/${k}`, name: DRIVERS[k].name, build: { ...newProject(DRIVERS[k].base), liv: 1 }, bot: boss === me ? (BOT[go.lvl] || 0.8) + 0.03 - k * 0.03 : 0, skill: (BOT[go.lvl] || 0.8) + 0.03 - k * 0.03, slot: go.ids.length + k, frail: 0.6 });
     R.me = me; this.seen = {}; this.sent = 0; this.start(list); this.live = true;
   }
-  gone(id) { for (const r of [...this.g.rivals.all]) if (r.id === id || r.id.startsWith(id + '/')) { this.g.rivals.drop(r.id); if (this.ui() === 'race') this.toast(`${r.name} znika z trasy`, '', 1800); } }
+  gone(id) { for (const r of [...this.g.rivals.all]) { if (r.id !== id && !r.id.startsWith(id + '/')) continue; if (r.id !== id && this.g.duel && this.g.rivals.adopt(r)) continue; this.g.rivals.drop(r.id); if (this.ui() === 'race') this.toast(`${r.name} znika z trasy`, '', 1800); } }
+  // łącze padło: ludzie znikają, boty zostają i od teraz liczy je ta przeglądarka
+  lost() {
+    const race = this.g.duel && this.ui() === 'race', R = this.g.rivals; let bots = 0; for (const r of [...R.all]) if (this.g.duel && R.adopt(r)) bots++; else R.drop(r.id);
+    this.net.leave(); this.toast(race ? `Połączenie przerwane, jedziesz dalej ${bots ? 'z botami' : 'sam'}` : 'Połączenie z pokojem przerwane', 'bad', 3000); this.menu();
+  }
   // swobodna jazda: auta tych, którzy też są w mieście, pojawiają się i znikają same
   free() { const g = this.g; return !!g.roam && !g.loading && this.ui() === 'race'; }
   meet() {
@@ -159,7 +165,7 @@ export class Modes {
   wireUi() { const nick = $('nick')?.value.trim(); if (nick) { this.S.nick = nick.slice(0, 14); this.keep(); } this.panel(`<h2>Połącz komputery bezpośrednio</h2><p>Nikt nie potrzebuje konta. Prowadzący wysyła długi kod komunikatorem, znajomy odsyła swój. Druga osoba pozna Twój adres IP, a adres sprawdza publiczny serwer Google. W części sieci takie połączenie się nie uda.</p><div class="btns"><button data-do="wirehost">Zapraszam znajomych</button><button data-do="wirejoin">Mam kod od znajomego</button></div>`); }
   async wireHost() { const nick = $('nick')?.value.trim(); if (nick) { this.S.nick = nick.slice(0, 14); this.keep(); } await this.connect('wire', ''); return this.invite(); }
   async invite() {
-    this.panel('<h2>Zaproszenie</h2><p>Przygotowuję kod.</p>'); try { const L = this.net.link; L.host = true; const web = WEB(), code = (web ? location.href.split('#')[0] + INV : '') + await L.invite(); this.step = 'host'; this.panel(`<h2>Zaproszenie</h2><p>1. Wyślij ten ${web ? 'link' : 'kod'} jednej osobie. Nie zamykaj gry, dopóki nie odpowie.</p><textarea class="ta" id="kodja" readonly aria-label="${web ? 'Link z zaproszeniem' : 'Kod zaproszenia'}">${code}</textarea><button class="b2 wide" data-do="copy">Kopiuj ${web ? 'link' : 'kod'}</button><p style="margin-top:20px">2. Wklej kod, który odeśle.</p><textarea class="ta" id="kodty" aria-label="Kod odpowiedzi" placeholder="Kod od znajomego"></textarea><p id="werr" style="margin:8px 4px 12px"></p><div class="btns"><button data-do="wireok">Połącz</button><button data-a="close">Zamknij</button></div>`); } catch { this.panel('<h2>Nie da się połączyć</h2><p>Ta przeglądarka albo strona blokuje bezpośrednie połączenia. Zostaje pokój z kodem.</p><div class="btns"><button data-a="close">Zamknij</button></div>'); this.net.leave(); this.menu(); }
+    this.panel('<h2>Zaproszenie</h2><p>Przygotowuję kod.</p>'); try { const L = this.net.link; L.host = true; this.menu(); const web = WEB(), code = (web ? location.href.split('#')[0] + INV : '') + await L.invite(); this.step = 'host'; this.panel(`<h2>Zaproszenie</h2><p>1. Wyślij ten ${web ? 'link' : 'kod'} jednej osobie. Nie zamykaj gry, dopóki nie odpowie.</p><textarea class="ta" id="kodja" readonly aria-label="${web ? 'Link z zaproszeniem' : 'Kod zaproszenia'}">${code}</textarea><button class="b2 wide" data-do="copy">Kopiuj ${web ? 'link' : 'kod'}</button><p style="margin-top:20px">2. Wklej kod, który odeśle.</p><textarea class="ta" id="kodty" aria-label="Kod odpowiedzi" placeholder="Kod od znajomego"></textarea><p id="werr" style="margin:8px 4px 12px"></p><div class="btns"><button data-do="wireok">Połącz</button><button data-a="close">Zamknij</button></div>`); } catch { this.panel('<h2>Nie da się połączyć</h2><p>Ta przeglądarka albo strona blokuje bezpośrednie połączenia. Zostaje pokój z kodem.</p><div class="btns"><button data-a="close">Zamknij</button></div>'); this.net.leave(); this.menu(); }
   }
   // wejście z linku: zaproszenie znika z paska adresu, bo działa tylko raz
   invited() {
