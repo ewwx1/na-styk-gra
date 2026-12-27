@@ -57,7 +57,7 @@ export function installFog(L) {
       lh=LAMPH;
       #endif
       vec4 lm=lampAt(lp.xz); vec3 e=lm.rgb*uDay[0].w*(ln.y>0.?.42+.58*ln.y:.42+.30*ln.y)*exp(-max(0.,lh-3.)*.30)*${LAMPK};
-      vec3 q=lp-uDay[8].xyz; float d=length(q),f=dot(q,uDay[9].xyz),s=length(q-uDay[9].xyz*f); e+=vec3(1.,.86,.62)*uDay[7].w*17.*smoothstep(1.,.15,s/(.9+max(0.,f)*.52))*smoothstep(.0,2.5,f)*(.55+.45*max(0.,dot(ln,-q/max(d,.1))))/(1.+f*f*.006)*smoothstep(130.,80.,f);
+      vec3 q=lp-uDay[8].xyz; float d=length(q),f=dot(q,uDay[9].xyz),s=length(q-uDay[9].xyz*f),sx=s/(.8+max(0.,f)*.40); e+=vec3(1.,.86,.62)*uDay[7].w*11.*(.84*exp(-sx*sx*1.1)+.16*exp(-sx*sx*.22))*smoothstep(.0,7.,f)*(.55+.45*max(0.,dot(ln,-q/max(d,.1))))/(1.+f*f*.006)*smoothstep(130.,80.,f);
       reflectedLight.directDiffuse+=diffuseColor.rgb*e;
       // latarnia odbita w lakierze, szybie i mokrym asfalcie: gdzie odbity promień sięga wysokości lampy, tam czytana jest mapa światła
       #if defined(STANDARD)&&!defined(LAMPH)
