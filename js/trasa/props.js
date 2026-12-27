@@ -34,7 +34,7 @@ export function buildProps(T, L, world, uniforms, tex) {
     const q = T.pointAt(s, 0, {}), ox = Math.sin(q.h) * 0.62, oz = Math.cos(q.h) * 0.62, l = 0.17, r = 0.83; for (const f of [-1, 1]) { const A = [lerp(L0.x, R0.x, l) + ox * f, 0, lerp(L0.z, R0.z, l) + oz * f], B = [lerp(L0.x, R0.x, r) + ox * f, 0, lerp(L0.z, R0.z, r) + oz * f]; panel(c.t, f < 0 ? A : B, f < 0 ? B : A, yb + h - 0.62, yb + h + 0.5, row); }
     for (const p of [L0, R0]) { c.g.box(p.x, p.y + 0.25, p.z, 1.5, 0.7, 1.5, mul(k, 0.8), q.h); world.add({ x: p.x, z: p.z, y: p.y, r: 0.75, h: 5, hard: 0.9, kind: 'soft' }); }
   };
-  archAt(T.startS + 9, 6, '#e4452c'); archAt(T.finishS, 7, '#1c1d22');
+  archAt(T.startS + 9, 6, '#e4452c'); if (!T.loop) archAt(T.finishS, 7, '#1c1d22');
 
   // --- słupki bramek ---
   const flagG = (k) => { const g = new Geo(); g.tube([0, 0, 0], [0, 0.95, 0], 0.09, 0.075, 7, '#1c1d22', k, true); g.tube([0, 0.5, 0], [0, 0.68, 0], 0.096, 0.094, 7, '#fbf8f0'); g.tube([0, 0.9, 0], [0, 3.1, 0], 0.025, 0.012, 4, '#c9ccd2');
@@ -64,12 +64,12 @@ export function buildProps(T, L, world, uniforms, tex) {
     if (n.type === 'jump') { crowd(n.s + 26, 1, 12, 26); crowd(n.s + 20, -1, 9, 20); }
     if (n.type === 'water') crowd(n.s + 20, 1, 10, 18);
   });
-  crowd(T.startS + 14, 1, 18, 30); crowd(T.startS + 12, -1, 14, 26); crowd(T.finishS - 6, 1, 22, 34); crowd(T.finishS - 4, -1, 18, 30);
+  crowd(T.startS + 14, 1, 18, 30); crowd(T.startS + 12, -1, 14, 26); if (!T.loop) { crowd(T.finishS - 6, 1, 22, 34); crowd(T.finishS - 4, -1, 18, 30); }
 
   // --- banery sponsorów przy bramkach i mecie ---
   let bi = 0; const banner = (s, side, len = 6) => { const q = T.pointAt(s, 0, {}); if (T.surf[Math.round(s)] || T.notes.some((n) => n.type === 'turn' && n.sev <= 4 && s > n.s - 6 && s < n.e + 14) || people.some((p) => Math.hypot(p.x - at(s, side * (q.w + 2.7)).x, p.z - at(s, side * (q.w + 2.7)).z) < 7)) return; const a = at(s - len / 2, side * (T.pointAt(s - len / 2, 0, {}).w + 2.7)), b = at(s + len / 2, side * (T.pointAt(s + len / 2, 0, {}).w + 2.7)), c = cell(s); const [l, r] = side > 0 ? [b, a] : [a, b]; const fl = side > 0; panel(c.t, [(fl ? r : l).x, (fl ? r : l).y, (fl ? r : l).z], [(fl ? l : r).x, (fl ? l : r).y, (fl ? l : r).z], 0.12, 0.95, bi++ % 6); for (const p of [a, b]) c.g.tube([p.x, p.y - 0.3, p.z], [p.x, p.y + 1.02, p.z], 0.04, 0.04, 4, '#5b5f66'); };
   T.gates.forEach((g, i) => { if (!g.finish) { banner(g.s + 13, i % 2 ? 1 : -1); if (i % 3 === 0) banner(g.s + 20.5, i % 2 ? 1 : -1); } });
-  for (let i = 0; i < 4; i++) { banner(T.finishS - 34 + i * 7, 1); banner(T.finishS - 34 + i * 7, -1); banner(T.startS + 26 + i * 7, i % 2 ? 1 : -1); }
+  for (let i = 0; i < 4; i++) { if (!T.loop) { banner(T.finishS - 34 + i * 7, 1); banner(T.finishS - 34 + i * 7, -1); } banner(T.startS + 26 + i * 7, i % 2 ? 1 : -1); }
 
   // --- budynki i ambona myśliwska ---
   const hut = (s, d, k) => { const p = at(s, d), q = T.pointAt(s, 0, {}), g = cell(s).g, y = p.y - 0.4, ry = q.h + 0.4, c = Math.cos(ry), sn = Math.sin(ry), V = (a, b, e) => [p.x + a * c + e * sn, y + b, p.z - a * sn + e * c]; g.box(p.x, y + 1.6, p.z, 6, 3.2, 4.6, k, ry); const rf = win ? '#f4f7fd' : '#8d3b2c', A = [V(-3.5, 3.0, -2.9), V(3.5, 3.0, -2.9), V(3.5, 5.3, 0), V(-3.5, 5.3, 0), V(-3.5, 3.0, 2.9), V(3.5, 3.0, 2.9)];

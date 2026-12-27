@@ -272,7 +272,7 @@ export class Garage {
   wrenchAt(x, y, z, dx, dy, dz) { if (dx < 0.2) return 0; const t = (RACK.x - x) / dx, py = y + dy * t, pz = z + dz * t; if (Math.abs(py - RACK.y) > 0.6) return 0; let b = 0, bd = 0.3; this.keys?.forEach((o, i) => { o.getWorldPosition(this.v); const d = Math.abs(this.v.z - pz); if (d < bd) { bd = d; b = WRENCHES[i]; } }); return b; }
   // przymiarka kabiny: siedzenie za kierownicą na postoju
   seatCam() {
-    const C = this.car, c = this.cam, e = this.e; if (this.pitFor !== C) { this.pit?.dispose(); this.pit = buildCockpit(C, [0.5, 0.5, 0.5]); this.pitFor = C; } if (!this.pit.group.visible) { this.pit.show(true); C.hood.updateMatrix(); }
+    const C = this.car, c = this.cam, e = this.e; if (this.pitFor !== C) { this.pit?.dispose(); this.pit = buildCockpit(C, [0.5, 0.5, 0.5], '', e.L.exposure); this.pitFor = C; } if (!this.pit.group.visible) { this.pit.show(true); C.hood.updateMatrix(); }
     const t = performance.now() / 1000, yaw = Math.sin(t * 0.35) * 0.55 - 0.1; c.aspect = e.W / e.H; const o = e.offset; if (o) c.setViewOffset(e.W, e.H, o[0] * e.W, o[1] * e.H, e.W, e.H); else c.clearViewOffset(); c.fov = 62; c.near = 0.03;
     this.v.set(EYE[0], EYE[1] + C.dy, EYE[2] - 0.12); C.chassis.localToWorld(this.v); c.position.copy(this.v); c.lookAt(this.v.x + Math.sin(yaw), this.v.y - 0.34, this.v.z + Math.cos(yaw)); c.updateProjectionMatrix(); c.updateMatrixWorld(); this.pos.copy(c.position); this.pit.update(STILL, 0.016, false); this.bay.intensity = 0; this.chain.visible = this.hook.visible = false; this.wasIn = true;
   }

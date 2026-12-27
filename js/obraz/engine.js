@@ -68,7 +68,7 @@ export class Engine {
     const field = this.field = plan ? cityField(T) : roadField(T); this.uniforms.uMin = { value: field.userData.min }; this.uniforms.uSize = { value: field.userData.size }; this.uniforms.uWake = { value: 0 }; this.mirror?.dispose(); this.mirror = plan ? null : new Mirror(this.uniforms); if (plan) delete this.uniforms.uRefl; progress(0.5); await tick();
     this.forest = new Forest(this.r, T, L, lists, tex, this.uniforms); this.uniforms.uFarSh = { value: this.forest.bakeShadow(this.r, field, Math.min(4096, this.r.capabilities.maxTextureSize), !!plan) }; if (plan) this.shade = new Shade(this.r, this.forest, bakeCity(this.r, this.forest.rtS, T, plan.shapes, field, L, true), this.uniforms, L); S.add(this.forest.group); progress(0.6); await tick();
     const soil = plan && groundMaterial(L, field, this.uniforms, tex); S.add(this.terrain = await run(plan ? buildGround(T, soil, lists) : buildTerrain(T, L, lists, field, this.uniforms, tex), 0.6, 0.28)); if (T.desert) this.terrain.add(horizon(T, this.terrain.userData.mat));
-    this.grass = new Grass(T, L, tex, this.uniforms, field); S.add(this.grass.mesh); this.stones = new Stones(T, L, tex, this.uniforms, field); S.add(this.stones.mesh); progress(0.92); await tick();
+    this.grass = new Grass(T, L, tex, this.uniforms, field); S.add(this.grass.mesh); this.stones = new Stones(T, L, tex, this.uniforms, field); this.stones.mesh.visible = !T.asphalt; S.add(this.stones.mesh); progress(0.92); await tick();
     this.houses = this.fronts = null; if (plan) { S.add(this.houses = buildHouses(T, plan.shapes, L, tex), river(L, this.uniforms, tex)); await tick(); S.add(this.fronts = buildFacades(T, plan, this.houses.userData.mat)); await tick(); } this.props = plan ? buildFurniture(T, L, plan, soil, this.uniforms, tex) : buildProps(T, L, this.world, this.uniforms, tex); S.add(this.props.group); progress(0.95); await tick();
     this.dust = new Dust(L); this.tracks = new Tracks(T, L); this.air = L.rain ? makeRain(this.uniforms) : makeAir(T.winter && !L.rain, this.uniforms); if (L.night) this.headlights(); S.add(this.dust.mesh, this.tracks.m, this.air);
     this.show = new Show(T, L, this.props.people, this.dust, this.uniforms); S.add(this.show.birds);
@@ -97,7 +97,7 @@ export class Engine {
   setGhost(g) {
     if (this.ghostMesh) { this.scene.remove(this.ghostMesh.root); this.ghostMesh.dispose(); this.ghostMesh = null; }
     this.ghost = g; if (!g) return; const gp = normalize(g.car), m = this.ghostMesh = buildCar(buildSpec(gp), livery(gp), this.T.winter, gp);
-    const mat = new THREE.MeshBasicMaterial({ color: '#dff4ff', transparent: true, opacity: 0.2, depthWrite: false }); this.ghostMat = mat; m.root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.visible = o.material !== m.mats.glow && o.material !== m.mats.glass && o.material !== m.mats.inner && o.material !== m.mats.suit; o.material = mat; } }); m.root.visible = false; this.scene.add(m.root);
+    const mat = new THREE.MeshBasicMaterial({ color: '#dff4ff', transparent: true, opacity: 0.2, depthWrite: false }); this.ghostMat = mat; m.root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.visible = o.material !== m.mats.glow && o.material !== m.mats.glass && o.material !== m.mats.inner && o.material !== m.mats.seats && o.material !== m.mats.suit; o.material = mat; } }); m.root.visible = false; this.scene.add(m.root);
   }
   toStart() {
     { const [s, d] = this.duel ? slot(this.T, this.slot) : [this.T.startS, 0], C = this.car; C.frail = 0; C.dents = []; placeCar(C, s + (this.roam ? (this.berth || 0) * 7 : 0), d); for (let i = 0; i < 90; i++) stepCar(C, NOIN, STEP, null); C.hitNew = 0; C.hit = 0; C.frail = this.frail; }
@@ -109,7 +109,7 @@ export class Engine {
   // Wszystko, co może pojawić się w kadrze, trafia na kartę przed odliczaniem: shadery, siatki, tekstury i kabina.
   // Bez tego karta przygotowuje je w chwili pierwszego użycia i pojedyncza klatka trwa kilka razy dłużej.
   warm() {
-    if (!this.pit) { this.pit = buildCockpit(this.mesh, this.L.ambTop, MAPS[this.mapId].season); this.pit.group.visible = false; }
+    if (!this.pit) { this.pit = buildCockpit(this.mesh, this.L.ambTop, MAPS[this.mapId].season, this.L.exposure); this.pit.group.visible = false; }
     const S = this.scene, was = []; if (this.hot === this.mesh && this.hotGhost === this.ghostMesh && !this.duel) return; this.hot = this.mesh; this.hotGhost = this.ghostMesh;
     this.r.compile(S, this.cam); S.traverse((o) => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
     const b = this.post.bloom; this.post.bloom = true; this.post.render(S, this.cam, 0); this.post.warm(); this.post.bloom = b; for (const [o, v, c] of was) { o.visible = v; o.frustumCulled = c; } this.camReset = true;
@@ -151,6 +151,7 @@ export class Engine {
       let inp = NOIN; if (this.mode === 'race') { inp = this.input(C, STEP); const was = this.race.over; inp.over = overboost(this.race, C, inp.over && inp.gas > 0.1, STEP) ? 1 : 0; if (inp.over && !was) this.on('boost', {}); } else if (this.mode === 'finish') inp = { gas: 0, brake: 0.55, steer: clamp(-C.d * 0.1, -0.4, 0.4), hand: C.speed < 2 ? 1 : 0 }; else if (this.mode === 'count') { inp = { gas: this.input(C, STEP).gas, brake: 0, steer: 0, hand: 1 }; }
       if (this.mode === 'count') { const n = C.rpm; stepCar(C, { ...inp, gas: 0 }, STEP, null); C.rpm = n + (C.spec.idle + inp.gas * 3600 - n) * 0.06; C.v[0] *= 0.9; C.v[2] *= 0.9; } else stepCar(C, inp, STEP, this.world);
       if (this.roam) { const R = this.props.traffic; R.time = this.uniforms.uT.value; R.drive(STEP, C, !!this.roam.run || this.mode !== 'race'); }
+      if (this.lab && this.mode === 'race') this.lab.step(C, inp, STEP);
       this.inp = inp; if (this.duel || (this.roam && this.rivals.all.length)) this.rivals.step(this.mode === 'race' || this.mode === 'finish', this.race.t, C, performance.now()); if (this.duel && this.mode === 'finish') this.race.t += STEP;
       if (C.hitNew) { this.shake = Math.max(this.shake, C.hitNew); this.on('hit', { f: C.hitNew, kind: C.hitKind }); this.burst(C); C.hitNew = 0; }
       if (C.refuse) { C.refuse = 0; this.on('refuse', {}); }
@@ -159,7 +160,7 @@ export class Engine {
         for (const e of this.roam ? this.roam.step(C, this.race, STEP) : stepRace(this.race, C, STEP)) { if (e.type === 'post') { this.props.hitPost(e.gate * 2 + e.post, e.v); this.shake = Math.max(this.shake, 0.25); } if (e.type === 'reset') { this.camReset = true; this.save(); } if (e.type === 'finish') { this.mode = 'finish'; this.finT = 0; this.show.finish(); } this.on(e.type, e); }
         this.jump(C); if (this.duel) this.chase(C);
         if (!this.roam) { const T = this.T, h = T.h[clamp(Math.round(C.s), 0, T.n - 1)], back = C.speed > 4 && C.v[0] * Math.sin(h) + C.v[2] * Math.cos(h) < -2; this.wrong = back ? (this.wrong || 0) + STEP : 0; if (this.wrong > 1.4) { this.wrong = -4; this.on('wrong', {}); } }
-        if (!this.roam && this.race.t * 20 >= this.rec.length / 7 && this.rec.length < 7 * 20 * 900) this.rec.push(...C.p.map((v) => +v.toFixed(2)), ...C.q.map((v) => +v.toFixed(3)));
+        if (!this.roam && !this.T.loop && this.race.t * 20 >= this.rec.length / 7 && this.rec.length < 7 * 20 * 900) this.rec.push(...C.p.map((v) => +v.toFixed(2)), ...C.q.map((v) => +v.toFixed(3)));
       }
     }
     if (k >= 14) this.acc = 0;
@@ -185,7 +186,7 @@ export class Engine {
     // duch rekordu
     if (this.ghostMesh) { const g = this.ghost.f, t = this.race.t * (this.ghost.hz || 20), i = Math.floor(t), n = g.length / 7; const on = this.mode === 'race' && i < n - 1; this.ghostMesh.root.visible = on; if (on) { const f = t - i, o = i * 7, R = this.ghostMesh.root; R.position.set(lerp(g[o], g[o + 7], f), lerp(g[o + 1], g[o + 8], f), lerp(g[o + 2], g[o + 9], f)); R.quaternion.set(g[o + 3], g[o + 4], g[o + 5], g[o + 6]).normalize().slerp(q2.set(g[o + 10], g[o + 11], g[o + 12], g[o + 13]).normalize(), f); const d = R.position.distanceTo(p); this.ghostMat.opacity = 0.34 * smooth(2.5, 7, d); } }
     if (dt > 0) { this.emit(C, dt); if (this.mode !== 'menu') { this.show.update(dt, C, this.mode === 'race', this.cam); if (C.over > 0.1) this.show.flame(dt, C, C.over); } this.dust.update(dt); const wk = this.uniforms.uWake; wk.value += (C.wheels.some((w) => w.on && w.surf === 2) ? Math.min(1, C.speed / 9) - wk.value : -wk.value) * Math.min(1, dt * 3); }
-    { const inside = this.view === 3 && this.mode !== 'menu' && this.mode !== 'finish'; if (inside && !this.pit) this.pit = buildCockpit(M, this.L.ambTop, MAPS[this.mapId].season); if (this.pit) { if (this.pit.group.visible !== inside) { this.pit.show(inside); this.camReset = true; document.body.classList.toggle('kab', inside); } if (inside) this.pit.update(C, dt, C.manual); } }
+    { const inside = this.view === 3 && this.mode !== 'menu' && this.mode !== 'finish'; if (inside && !this.pit) this.pit = buildCockpit(M, this.L.ambTop, MAPS[this.mapId].season, this.L.exposure); if (this.pit) { if (this.pit.group.visible !== inside) { this.pit.show(inside); this.camReset = true; document.body.classList.toggle('kab', inside); } if (inside) this.pit.update(C, dt, C.manual); } if (this.post) this.post.soft = inside ? 0.5 : 1; }
     this.camera(dt, p, q); this.props.update(dt, this.mode === 'menu' ? null : C);
     const cp = this.cam.position; this.back.position.copy(cp); this.air.material.uniforms.uC.value.copy(cp);
     if (this.doba) this.daytime(p, q);
@@ -222,7 +223,7 @@ export class Engine {
     let fov;
     if (this.view === 3 && this.mode !== 'finish') { // oczami kierowcy: głowa leży na przeciążeniach i patrzy w głąb zakrętu
       const lk = clamp(C.steer * 0.55 - (sp > 5 ? dv * 0.35 : 0), -0.35, 0.35); this.look += (lk - this.look) * (1 - Math.exp(-dt * 5)); const h = (this._h ||= new THREE.Vector3()).set(clamp(-this.gx * 0.0042, -0.05, 0.05) + jx * 0.10, this.mesh.dy + jy * 0.16 - Math.abs(this.gx) * 0.0008, clamp(-this.gz * 0.0042, -0.05, 0.06)); const ch = this.mesh.chassis.position; c.position.set(EYE[0] + h.x + ch.x, EYE[1] + h.y, EYE[2] + h.z + ch.z).applyQuaternion(q).add(p);
-      this.ct.set(EYE[0] + h.x * 0.4 - Math.sin(this.look) * 12, EYE[1] + this.mesh.dy - 0.92 + jy * 0.5, EYE[2] + Math.cos(this.look) * 12).applyQuaternion(q).add(p); c.up.set(0, 1, 0).lerp((this._u ||= new THREE.Vector3()).set(0, 1, 0).applyQuaternion(q), 0.85).normalize(); fov = 62 + port * 16 + smooth(40, 170, kmh) * 9;
+      this.ct.set(EYE[0] + h.x * 0.4 - Math.sin(this.look) * 12, EYE[1] + this.mesh.dy - 1.22 + jy * 0.5, EYE[2] + Math.cos(this.look) * 12).applyQuaternion(q).add(p); c.up.set(0, 1, 0).lerp((this._u ||= new THREE.Vector3()).set(0, 1, 0).applyQuaternion(q), 0.85).normalize(); fov = 62 + port * 16 + smooth(40, 170, kmh) * 9;
     } else if (this.view === 2) { // z maski
       const ch = this.mesh.chassis.position; c.position.set(ch.x, 0.78, 0.62 + ch.z).applyQuaternion(q).add(p); this.ct.set(0, 0.42, 12).applyQuaternion(q).add(p); c.up.set(0, 1, 0).lerp((this._u ||= new THREE.Vector3()).set(0, 1, 0).applyQuaternion(q), 0.7).normalize(); fov = 66 + smooth(40, 170, kmh) * 14;
     } else {

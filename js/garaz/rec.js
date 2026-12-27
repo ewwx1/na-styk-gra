@@ -10,7 +10,7 @@ const num = (v) => String(v).replace('.', ',');
 const CHEV = '<svg viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8"/></svg>';
 
 export function recTab(shop, p) {
-  const map = shop.S.map, g = shop.goal || 'stage', goal = GOALS[g] || stageGoal(map, ZALECANE[map], MAPS[map].name), a = advise(p, goal, shop.db.inv), free = shop.S.free;
+  const map = ZALECANE[shop.S.map] ? shop.S.map : 'bory', g = shop.goal || 'stage', goal = GOALS[g] || stageGoal(map, ZALECANE[map], MAPS[map].name), a = advise(p, goal, shop.db.inv), free = shop.S.free;
   const seg = [['stage', 'Odcinek'], ...Object.entries(GOALS).map(([k, v]) => [k, v.name])].map(([k, n]) => `<button data-goal="${k}" aria-pressed="${g === k}">${n}</button>`).join('');
   const lead = g === 'stage' ? `${goal.name}: menu zaleca ${goal.kmt}\u00a0KM/t.` : { szuter: 'Szybka jazda po suchym szutrze.', miasto: 'Szybka jazda po asfalcie Warszawy. Na medale w mieście wystarczy seryjne auto.', drift: 'Łatwe zrywanie tyłu i długi bok.' }[g];
   const row = (attr, name, why, side) => `<button ${attr}><span><b>${name}</b><small>${why}</small></span>${side ? `<em>${side}</em>` : ''}${CHEV}</button>`;

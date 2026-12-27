@@ -72,6 +72,11 @@ export function terrainMaterial(T, L, field, uniforms, tex) {
         { float w0=n2.r*.72+n1.g*.28+(exp(-x1*x1*7.)-1.)*.42+(n3.g-.5)*.07, pu=smoothstep(.605,.675,w0)*road; c*=1.-.42*smoothstep(.50,.63,w0)*road; c=mix(c,c*vec3(.50,.50,.52),pu); n=mix(n,vec3(0.,0.,1.),pu*.96); gRough=mix(gRough,.05,pu); pud=pu; }
         float wa=smoothstep(.2,.8,vInfo.y); c*=1.-.55*wa; gRough=mix(gRough,.42,wa*.8);
         `}
+        ${T.asphalt ? `
+        // tor testowy: asfalt z białymi liniami przy krawędziach, koleiny i kałuże znikają pod nim
+        { float on=1.-smoothstep(hw+.05,hw+.2,ad); vec3 as=vec3(.060,.062,.066)*mix(.82,1.18,n3.r)*mix(.9,1.1,n1.g); as*=1.-.28*exp(-pow(ad-1.1+(n1.r-.5),2.)*2.)*st; float ln=smoothstep(hw-.42,hw-.36,ad)*(1.-smoothstep(hw-.18,hw-.12,ad)); as=mix(as,vec3(.62),ln);
+          c=mix(c,as,on); n=mix(n,vec3((n3.g-.5)*.08,(n3.b-.5)*.08,1.),on); gRough=mix(gRough,.78,on); road*=1.-on; pud*=1.-on; }
+        ` : ''}
         // relief kolein w normalnej: kierunek w poprzek drogi z pochodnej pola
         vec2 lat=vec2(0.); float dr=0.; if(road>.02&&dist<90.){ vec2 px=vec2(.9,0.)/uSize; lat=vec2(texture2D(uField,fu+px).r-d,texture2D(uField,fu+px.yx*uSize.x/uSize.y).r-d); lat/=max(length(lat),1e-3); float s1=sign(d); dr=(x1*32.*exp(-x1*x1*16.)*(.55+.6*st)*s1+x2*40.*exp(-x2*x2*20.)*.45*st2)*-.075; dr*=road*(1.-pud); }
         float far=1.-smoothstep(25.,140.,dist)*.6; gN=normalize(vWN+vec3(n.x*far*1.05-lat.x*dr,0.,n.y*far*1.05-lat.y*dr));

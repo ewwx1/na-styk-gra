@@ -7,7 +7,7 @@ const sh = (u, f, d = {}) => new THREE.ShaderMaterial({ depthTest: false, depthW
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }, FAR = new THREE.Matrix4().makeTranslation(1e6, 1e6, 1e6);
 export class Post {
   constructor(renderer, L) {
-    this.r = renderer; this.prev = new THREE.Matrix4(); this.first = true; this.blur = 1; this.ao = true; this.bloom = true; this.sun = new THREE.Vector3(...L.sun);
+    this.r = renderer; this.prev = new THREE.Matrix4(); this.first = true; this.blur = 1; this.soft = 1; this.ao = true; this.bloom = true; this.sun = new THREE.Vector3(...L.sun);
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene(); this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
     const V = (v) => ({ value: v }), M4 = () => V(new THREE.Matrix4());
     this.mAO = sh({ tD: V(null), uP: M4(), uI: M4(), uR: V(new THREE.Vector2()) }, `
@@ -41,8 +41,8 @@ export class Post {
           // próbka z tej klatki waży tyle, ile jej blisko do piksela ekranu; gdy historia nie pasuje do kadru, waży równo, bo inaczej zostaje kratka
           a*=mix(.25+1.5*exp(-2.4*dot(f,f)),1.,max(fa,cl)); a=clamp(a+.22*fa+.08*cl,.02,1.); o=mix(h,acc,a); own=mix(hA,own,max(a,.2)); }
         gl_FragColor=vec4(max(rg(o),vec3(0.)),own); }`);
-    this.mat = sh({ tC: V(null), tD: V(null), tA: V(null), tB: V(null), tR: V(null), uInv: M4(), uPrev: M4(), uBlur: V(1), toneMappingExposure: V(L.exposure), uSat: V(L.sat), uHit: V(0), uAsp: V(1), uFade: V(0), uTint: V(new THREE.Vector3(...L.tint)), uAO: V(1), uBl: V(1), uRay: V(0), uSunC: V(new THREE.Vector3()), uPx: V(new THREE.Vector2()), uT: V(0), uAA: V(1), uUp: V(0), uTA: V(0), uJ: V(new THREE.Vector2()), uN: V(getNoise()), uMi: V(Array.from({ length: 6 }, () => new THREE.Vector4())), uMn: V(0), uMk: V(0), uMc: V(new THREE.Vector3()), uMs: V(new THREE.Vector3()), uSun: V(new THREE.Vector3()), uEye: V(new THREE.Vector3()), uTime: V(0), uLamp: V(new THREE.Vector4()), uBp: V(new THREE.Vector3()), uBd: V(new THREE.Vector3(0, 0, 1)), uBk: V(0) }, `
-      uniform sampler2D tC,tD,tA,tB,tR; uniform mat4 uInv,uPrev; uniform float uBlur,uSat,uHit,uAsp,uFade,uAO,uBl,uRay,uT,uAA; uniform vec3 uTint,uSunC; uniform vec2 uPx; varying vec2 v; uniform float uUp,uTA; uniform vec2 uJ; uniform sampler2D uN; uniform vec4 uMi[6],uLamp; uniform float uMn,uMk,uTime; uniform vec3 uMc,uMs,uSun,uEye,uBp,uBd; uniform float uBk;
+    this.mat = sh({ tC: V(null), tD: V(null), tA: V(null), tB: V(null), tR: V(null), uInv: M4(), uPrev: M4(), uBlur: V(1), toneMappingExposure: V(L.exposure), uSat: V(L.sat), uHit: V(0), uAsp: V(1), uFade: V(0), uTint: V(new THREE.Vector3(...L.tint)), uAO: V(1), uBl: V(1), uRay: V(0), uSunC: V(new THREE.Vector3()), uPx: V(new THREE.Vector2()), uT: V(0), uGlow: V(1), uAA: V(1), uUp: V(0), uTA: V(0), uJ: V(new THREE.Vector2()), uN: V(getNoise()), uMi: V(Array.from({ length: 6 }, () => new THREE.Vector4())), uMn: V(0), uMk: V(0), uMc: V(new THREE.Vector3()), uMs: V(new THREE.Vector3()), uSun: V(new THREE.Vector3()), uEye: V(new THREE.Vector3()), uTime: V(0), uLamp: V(new THREE.Vector4()), uBp: V(new THREE.Vector3()), uBd: V(new THREE.Vector3(0, 0, 1)), uBk: V(0) }, `
+      uniform sampler2D tC,tD,tA,tB,tR; uniform mat4 uInv,uPrev; uniform float uBlur,uSat,uHit,uAsp,uFade,uAO,uBl,uRay,uT,uAA; uniform vec3 uTint,uSunC; uniform vec2 uPx; varying vec2 v; uniform float uUp,uTA; uniform vec2 uJ; uniform sampler2D uN; uniform vec4 uMi[6],uLamp; uniform float uMn,uMk,uTime; uniform vec3 uMc,uMs,uSun,uEye,uBp,uBd; uniform float uBk,uGlow;
       ${THREE.ShaderChunk.tonemapping_pars_fragment.replace(/#ifndef saturate[\s\S]*?#endif/, '#define saturate( a ) clamp( a, 0.0, 1.0 )')}
       // miejscowa mgła: spłaszczone kule, całkowane dokładnie wzdłuż promienia, więc nie ma warstw ani ziarna
       vec3 mist(vec3 c,float z){ vec4 q=uInv*vec4(v*2.-1.,z*2.-1.,1.); vec3 P=q.xyz/q.w-uEye; float D=z>=.99999?400.:length(P); vec3 rd=normalize(P); float s=0.;
@@ -76,7 +76,7 @@ export class Post {
         if(uAO>.5) c*=mix(1.,texture2D(tA,v).r,.85*step(z,.99999));
         if(uMn>.5) c=mist(c,z);
         if(uBk>0.) c=beam(c,z);
-        if(uBl>.5) c+=texture2D(tB,v).rgb*.055; c+=texture2D(tR,v).rgb*uRay*uSunC;
+        if(uBl>.5) c+=texture2D(tB,v).rgb*.055*uGlow; c+=texture2D(tR,v).rgb*uRay*uSunC;
         c=AgXToneMapping(c*uTint*2.0); 
         c=c*c*(3.-2.*c)*.38+c*.62; float g=dot(c,vec3(.2126,.7152,.0722)); c=max(vec3(0.),mix(vec3(g),c,uSat*1.16)); c=pow(c,vec3(1.05));
         vec2 q=(v-.5)*vec2(min(1.,uAsp),1.); c*=1.-dot(q,q)*.38; c=mix(c,vec3(.55,.05,.03),uHit*smoothstep(.2,.75,length(v-.5))*.5); c*=1.-uFade;
@@ -115,7 +115,7 @@ export class Post {
     if (this.ao) { const a = this.mAO.uniforms; a.tD.value = this.rt.depthTexture; a.uP.value.copy(cam.projectionMatrix); a.uI.value.copy(cam.projectionMatrixInverse); a.uR.value.set(w >> 1, h >> 1); this.pass(this.mAO, this.a1); const b = this.mAOb.uniforms; b.t.value = this.a1.texture; b.e.value.set(2 / w, 0); this.pass(this.mAOb, this.a2); b.t.value = this.a2.texture; b.e.value.set(0, 2 / h); this.pass(this.mAOb, this.a1); u.tA.value = this.a1.texture; }
     if (this.bloom) { let src = this.rt; const d = this.mDown.uniforms; this.mips.forEach((m, i) => { d.t.value = src.texture; d.e.value.set(0.5 / src.width, 0.5 / src.height); d.k.value = i ? 0 : 1; this.pass(this.mDown, m); src = m; }); const q = this.mUp.uniforms; for (let i = this.mips.length - 1; i > 0; i--) { const m = this.mips[i]; q.t.value = m.texture; q.e.value.set(1 / m.width, 1 / m.height); this.pass(this.mUp, this.mips[i - 1]); } u.tB.value = this.mips[0].texture; }
     // promienie, gdy słońce jest przed kamerą
-    const s = (this._s ||= new THREE.Vector3()).copy(this.sun).multiplyScalar(500).add(cam.position).project(cam), fr = (this._f ||= new THREE.Vector3()).set(0, 0, -1).transformDirection(cam.matrixWorld).dot(this.sun); const k = fr > 0.2 && this.bloom ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(s.x), Math.abs(s.y)) - 0.9) * 1.4) : 0; u.uRay.value = k * 0.20;
+    const s = (this._s ||= new THREE.Vector3()).copy(this.sun).multiplyScalar(500).add(cam.position).project(cam), fr = (this._f ||= new THREE.Vector3()).set(0, 0, -1).transformDirection(cam.matrixWorld).dot(this.sun); const k = fr > 0.2 && this.bloom ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(s.x), Math.abs(s.y)) - 0.9) * 1.4) : 0; u.uRay.value = k * 0.20 * this.soft; u.uGlow.value = this.soft;
     if (k > 0) { const y = this.mRay.uniforms; y.tC.value = this.rt.texture; y.tD.value = this.rt.depthTexture; y.uS.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5); y.uA.value = w / h; this.pass(this.mRay, this.ray); } u.tR.value = this.ray.texture;
     if (T) {
       T.tC.value = this.rt.texture; T.tD.value = this.rt.depthTexture; T.tA.value = this.a1.texture; T.uAO.value = this.ao ? 1 : 0; T.tH.value = this.ha.texture; T.uNew.value = this.first ? 1 : 0;

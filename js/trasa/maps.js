@@ -139,4 +139,11 @@ const ZJAZD = []; { let m = 0; for (const q of MAPS.przelecz.seg) { if ((m += q[
 MAPS.przelecz2 = back({ ...MAPS.przelecz, seg: ZJAZD }, { id: 'przelecz2', name: 'Zjazd', place: 'Zimowy świt, od mety', seed: 48 });
 // Miasto do swobodnej jazdy to nie odcinek: przeglądanie MAPS go pomija, wyjeżdża się do niego z garażu
 Object.defineProperty(MAPS, 'warszawa', { value: CITY });
+// Tor testowy: zamknięta pętla 2,1 km do sprawdzania auta, na asfalcie albo szutrze. Nie ma go w ORDER (bez medali, nagród i pucharów).
+const TOR = {
+  name: 'Tor testowy', loop: true, season: 'summer', seed: 5, width: 11, hills: 5, grip: { road: 1.70, off: 1.22, asphalt: 1.84 },
+  seg: [[520, 0, 0], [113, 100, 0], [60, 0, 0], [63, 80, 0], [514, 0, 0], [60, -90, 0], [208, 0, 0], [75, 180, 0], [90, 0, 0], [79, -45, 0], [43, 45, 0], [43, 45, 0], [55, -45, 0], [50, 0, 0], [126, 90, 0]],
+};
+Object.defineProperty(MAPS, 'tor', { value: { ...TOR, id: 'tor', asphalt: true, place: 'Asfalt, okrążenia bez limitu' } });
+Object.defineProperty(MAPS, 'torsz', { value: { ...TOR, id: 'torsz', place: 'Suchy szuter, okrążenia bez limitu' } });
 export const ORDER = ['gran', 'bory', 'bory2', 'kamionka', 'wydmy', 'przelecz2', 'przelecz', 'kanion'];

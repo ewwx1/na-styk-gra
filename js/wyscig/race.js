@@ -22,7 +22,7 @@ export function overboost(r, C, key, dt) {
 
 export function makeRace(T) {
   return { T, adr: ADR.start, over: false, t: 0, pen: 0, bonus: 0, gate: 0, streak: 0, best: 0, splits: [], done: false, started: false, off: 0, stuck: 0,
-    down: new Set(), min: 9, side: 0, hits: 0, misses: 0, resets: 0, closes: 0, lastS: T.startS, top: 0 };
+    dist: 0, lapN: 0, lapFrom: 0, dirty: false, down: new Set(), min: 9, side: 0, hits: 0, misses: 0, resets: 0, closes: 0, lastS: T.startS, top: 0 };
 }
 export const total = (r) => Math.max(0, r.t + r.pen - r.bonus);
 
@@ -31,6 +31,7 @@ export function stepRace(r, C, dt) {
   const ev = [], T = r.T;
   if (r.done || !r.started) return ev;
   r.t += dt; r.top = Math.max(r.top, C.speed);
+  if (T.loop) lap(r, C, ev);
   const g = T.gates[r.gate];
   if (g) {
     const near = C.s - g.s;
@@ -68,7 +69,17 @@ export function stepRace(r, C, dt) {
   if (r.off > RULES.offTime && !r.done) { ev.push({ type: 'reset', auto: true }); resetCar(r, C); }
   return ev;
 }
+// Tor testowy: bez bramek i kar. Okrążenie liczy się, gdy auto przejechało całą pętlę i minęło łuk (9 m za startem);
+// wyjazd poza drogę albo powrót klawiszem psuje tylko to jedno okrążenie. Dopalania nie ma, żeby pomiary dotyczyły samego auta.
+function lap(r, C, ev) {
+  const L = r.T.length; let d = C.s - r.lastS; if (d > L / 2) d -= L; else if (d < -L / 2) d += L;
+  r.lastS = C.s; r.dist += d; r.adr = 0;
+  if (Math.abs(d) > 30 || Math.abs(C.d) > C.hw + 2.5) r.dirty = true;
+  if (r.dist < (r.lapN + 1) * L + 9) return;
+  ev.push({ type: 'lap', n: ++r.lapN, t: r.t - r.lapFrom, ok: !r.dirty }); r.lapFrom = r.t; r.dirty = false;
+}
 export function resetCar(r, C) {
+  if (r.T.loop) { placeCar(C, C.s, 0, 0); r.dirty = true; r.resets++; r.off = 0; return; }
   const g = r.T.gates[r.gate], prev = r.gate ? r.T.gates[r.gate - 1].s : r.T.startS;
   let s = Math.max(prev + 1, Math.min(C.s, g ? g.s - 14 : r.T.length - 5));
   if (r.T.surf[Math.round(s)] === 2) s -= 34;

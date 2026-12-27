@@ -17,6 +17,16 @@ function boxBlur(src, r) {
   return out;
 }
 
+// rozmycie po pętli: ostatnia próbka to znów pierwsza
+function loopBlur(src, r) {
+  const m = src.length - 1, out = new Float32Array(src.length);
+  let acc = 0;
+  for (let i = -r; i <= r; i++) acc += src[(i + m) % m];
+  for (let i = 0; i < m; i++) { out[i] = acc / (2 * r + 1); acc += src[(i + r + 1) % m] - src[(i - r + m) % m]; }
+  out[m] = out[0];
+  return out;
+}
+
 export function buildTrack(map) {
   let total = 0;
   for (const s of map.seg) total += s[0];
@@ -35,7 +45,8 @@ export function buildTrack(map) {
     acc += len;
   }
   for (; i < n; i++) { k[i] = 0; g[i] = 0; w[i] = map.width / 2; }
-  k = boxBlur(boxBlur(k, 7), 6); g = boxBlur(boxBlur(g, 16), 14); w = boxBlur(boxBlur(w, 9), 7); bk = boxBlur(boxBlur(bk, 9), 8);
+  const loop = !!map.loop, blur = loop ? loopBlur : boxBlur;
+  k = blur(blur(k, 7), 6); g = blur(blur(g, 16), 14); w = blur(blur(w, 9), 7); bk = blur(blur(bk, 9), 8);
 
   // hopa: rosnąca rampa i krótszy, stromy zjazd
   for (const j of jumps) {
@@ -53,8 +64,10 @@ export function buildTrack(map) {
     hx -= k[q] * DS;
     px += Math.sin(hx) * DS; pz += Math.cos(hx) * DS; py += g[q] * DS;
   }
+  // pętla domyka się co do punktu: resztę z zaokrągleń rozkłada się po całej długości
+  if (loop) { const ex = x[n - 1], ez = z[n - 1]; for (let q = 0; q < n; q++) { x[q] -= (ex * q) / (n - 1); z[q] -= (ez * q) / (n - 1); } y.fill(0); }
   // lekkie falowanie drogi, żeby zawieszenie pracowało
-  for (let q = 0; q < n; q++) {
+  for (let q = 0; q < n && !loop; q++) {
     const calm = surf[q] === 1 ? 0 : 1;
     y[q] += calm * (0.32 * vnoise(q / 34, 3.3, map.seed) + 0.09 * vnoise(q / 11, 9.1, map.seed));
   }
@@ -70,7 +83,7 @@ export function buildTrack(map) {
   for (let q = 0; q < n; q++) { minX = Math.min(minX, x[q]); maxX = Math.max(maxX, x[q]); minZ = Math.min(minZ, z[q]); maxZ = Math.max(maxZ, z[q]); }
   minX -= PAD; maxX += PAD; minZ -= PAD; maxZ += PAD;
 
-  const T = { map, n, length: (n - 1) * DS, x, y, z, h, k, w, bk, surf, nx, nz, jumps, minX, maxX, minZ, maxZ, winter: map.season === 'winter', desert: map.season === 'desert', wet: map.cond === 'rain' };
+  const T = { map, loop, asphalt: !!map.asphalt, n, length: (n - 1) * DS, x, y, z, h, k, w, bk, surf, nx, nz, jumps, minX, maxX, minZ, maxZ, winter: map.season === 'winter', desert: map.season === 'desert', wet: map.cond === 'rain' };
 
   // --- siatka najbliższej próbki (4 m) ---
   const IC = 4, iw = Math.ceil((maxX - minX) / IC) + 1, ih = Math.ceil((maxZ - minZ) / IC) + 1;
@@ -100,7 +113,7 @@ export function buildTrack(map) {
   for (let q = 0; q < n; q += 4) {
     let best = 1e9;
     for (let r = 0; r < n; r += 4) {
-      if (Math.abs(q - r) < 90) continue;
+      if (Math.abs(q - r) < 90 || (loop && n - 1 - Math.abs(q - r) < 90)) continue;
       const dx = x[q] - x[r], dz = z[q] - z[r], d = dx * dx + dz * dz;
       if (d < best) best = d;
     }
@@ -153,20 +166,22 @@ export function buildTrack(map) {
     let c = hint >= 0 ? hint : T.idxAt(px, pz);
     if (c < 0) { out.i = -1; out.d = 999; out.s = 0; out.w = 4; return out; }
     const dist = (q) => { const dx = px - x[q], dz = pz - z[q]; return dx * dx + dz * dz; };
+    const m = n - 1; if (loop) c %= m;
     let bd = dist(c);
     for (let step = 8; step >= 1; step >>= 1) {
       let moved = true;
       while (moved) {
         moved = false;
-        if (c + step < n) { const d = dist(c + step); if (d < bd) { bd = d; c += step; moved = true; continue; } }
-        if (c - step >= 0) { const d = dist(c - step); if (d < bd) { bd = d; c -= step; moved = true; } }
+        const up = loop ? (c + step) % m : c + step, dn = loop ? (c - step + m) % m : c - step;
+        if (up < n) { const d = dist(up); if (d < bd) { bd = d; c = up; moved = true; continue; } }
+        if (dn >= 0) { const d = dist(dn); if (d < bd) { bd = d; c = dn; moved = true; } }
       }
     }
     const tx = Math.sin(h[c]), tz = Math.cos(h[c]);
     const along = (px - x[c]) * tx + (pz - z[c]) * tz;
     let a = c, f = along / DS;
     if (f < 0) { a = c - 1; f += 1; }
-    if (a < 0) { a = 0; f = clamp(along, -40, 0); }
+    if (a < 0) { if (loop) a = m - 1; else { a = 0; f = clamp(along, -40, 0); } }
     if (a > n - 2) { a = n - 2; f = 1 + Math.max(0, along); }
     const ff = clamp(f, 0, 1), b = a + 1;
     const rx = lerp(nx[a], nx[b], ff), rz = lerp(nz[a], nz[b], ff);
@@ -175,7 +190,7 @@ export function buildTrack(map) {
     out.d = (px - cx) * rx + (pz - cz) * rz;
     out.over = Math.max(0, f > 1 ? f - 1 : f < 0 ? -f : 0);
     out.w = lerp(w[a], w[b], ff); out.y = lerp(y[a], y[b], ff); out.bk = lerp(bk[a], bk[b], ff);
-    out.R = lerp(blendR[a], blendR[b], ff); out.surf = surf[c];
+    out.R = lerp(blendR[a], blendR[b], ff); out.surf = T.asphalt ? 4 : surf[c];
     return out;
   };
 
@@ -193,12 +208,12 @@ export function buildTrack(map) {
     if (T.winter) {
       // banda śnieżna przy krawędzi
       if (p.surf !== 1) road += 0.62 * smooth(0.15, 1.5, e) * (0.85 + 0.3 * vnoise(p.s / 9, p.d > 0 ? 1 : 7, 3));
-    } else {
+    } else if (!T.asphalt) {
       // niski rowek i skarpa po zewnętrznej przechyłu
       road -= 0.2 * smooth(0.1, 1.0, e) * (1 - smooth(1.4, 3.2, e));
       road += Math.max(0, p.d * p.bk > 0 ? 0 : Math.abs(p.bk) * 4.2 - 0.12) * smooth(0.2, 2.4, e);
     }
-    const rough = p.surf === 1 ? 0.004 : 0.016 + 0.045 * smooth(-0.6, 1.8, e);
+    const rough = T.asphalt ? 0.002 : p.surf === 1 ? 0.004 : 0.016 + 0.045 * smooth(-0.6, 1.8, e);
     road += rough * (vnoise(px * 0.62, pz * 0.62, 5) + 0.5 * vnoise(px * 1.7, pz * 1.7, 8));
     const t = smooth(p.w + 1.6, p.R, reach);
     return lerp(road, base, t);
@@ -217,6 +232,7 @@ export function buildTrack(map) {
     return p.surf;
   };
   T.pointAt = (s, d, out) => {
+    if (loop) s = ((s % T.length) + T.length) % T.length;
     const f = clamp(s / DS, 0, n - 1.001), a = f | 0, t = f - a;
     out.x = lerp(x[a], x[a + 1], t) + lerp(nx[a], nx[a + 1], t) * d;
     out.z = lerp(z[a], z[a + 1], t) + lerp(nz[a], nz[a + 1], t) * d;
@@ -225,8 +241,8 @@ export function buildTrack(map) {
   };
 
   T.startS = 22;
-  T.finishS = T.length - 78;
-  buildGates(T);
+  T.finishS = loop ? T.length : T.length - 78;
+  if (loop) T.gates = []; else buildGates(T);
   buildNotes(T);
   return T;
 
@@ -314,7 +330,7 @@ function buildNotes(T) {
     pw = T.w[q];
   }
   // mgła zbiera się nad wodą, w najniższych miejscach drogi i na jeziorze: jeden płat na 1,4 km, najmniej 6, co najmniej 230 m od siebie
-  const mist = T.mist = [], MX = Math.max(6, Math.round(T.length / 1400)), put = (s, r, k, gap = MX > 6 ? 600 : 230) => { if (mist.length < MX && s > T.startS + 150 && s < T.finishS - 60 && mist.every((m) => Math.abs(m.s - s) > gap)) mist.push({ s, x: T.x[s], y: T.y[s], z: T.z[s], r, k }); };
+  const mist = T.mist = [], MX = T.loop ? 0 : Math.max(6, Math.round(T.length / 1400)), put = (s, r, k, gap = MX > 6 ? 600 : 230) => { if (mist.length < MX && s > T.startS + 150 && s < T.finishS - 60 && mist.every((m) => Math.abs(m.s - s) > gap)) mist.push({ s, x: T.x[s], y: T.y[s], z: T.z[s], r, k }); };
   for (let q = 1; q < n; q++) if (T.surf[q] && !T.surf[q - 1]) { let e = q; while (T.surf[e]) e++; put((q + e) >> 1, T.surf[q] === 1 ? 62 : 46, 1, 230); }
   { const low = []; for (let q = 200; q < n - 100; q += 5) { let up = 0; for (const d of [-90, -60, -30, 30, 60, 90]) up += T.y[clamp(q + d, 0, n - 1)] - T.y[q]; low.push([up / 6 + (T.map.seed * q) % 7 * 0.04, q]); } low.sort((a, b) => b[0] - a[0]); for (const [, q] of low) put(q, 40, 0.85); }
   for (const m of mist) notes.push({ type: 'mist', s: Math.max(1, Math.round(m.s - m.r * 0.8)), e: Math.round(m.s + m.r * 0.6) });
