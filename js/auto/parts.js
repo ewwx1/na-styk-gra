@@ -21,6 +21,14 @@ export const BASES = {
       { name: 'Czerwień', body: '#a5141b', roof: '#a5141b', acc: '#f2ede0', low: '#1a1b1f', num: '1', rim: '#e9e7df' },
       { name: 'Granat', body: '#1b2947', roof: '#1b2947', acc: '#f2b632', low: '#10131f', num: '12', rim: '#c9ccd0' },
     ] },
+  // rear: silnik za tylną osią, więc nadwozie, komora, napęd i środek masy są ułożone odwrotnie
+  p911: { id: 'p911', name: 'Porsza 911', short: '911', note: 'Rajdówka z lat 80.: bokser chłodzony powietrzem z tyłu, napęd na tył', body: 880, wb: 2.272, cg: 0.43, tw: 1.45, L: 4.235, W: 1.65, H: 1.32, wheelR: 0.31, steer: 0.6, brake: 1.03, grip: 1, cost: 8000, rear: true,
+    stock: { engine: 'b6', stage: 0, turbo: 'none', boost: 0, gearbox: 'g5', top: 215, susp: 'semi', ride: 0, stiff: 105, drive: 'rwd', split: 40 }, look: { wing: 1, pods: 0 },
+    liveries: [
+      { name: 'Biel', body: '#f2f0ea', roof: '#f2f0ea', acc: '#d3231f', low: '#1c2c63', num: '9', rim: '#e9e7df' },
+      { name: 'Zieleń', body: '#1e5a46', roof: '#1e5a46', acc: '#f1d24a', low: '#10261f', num: '3', rim: '#c9ccd0' },
+      { name: 'Smoła', body: '#15161a', roof: '#15161a', acc: '#e0a526', low: '#15161a', num: '11', rim: '#b08a45' },
+    ] },
   quattro: { id: 'quattro', name: 'Auda Kwatro', short: 'Kwatro', note: 'Coupé z turbo i napędem 4x4', body: 938, wb: 2.524, cg: 0.52, tw: 1.47, L: 4.404, W: 1.723, H: 1.344, wheelR: 0.315, steer: 0.6, brake: 1, grip: 0.99, cost: 6000,
     stock: { engine: 'r5', stage: 0, turbo: 't1', boost: 0.65, gearbox: 'g5', top: 210, susp: 'mac', ride: 0, stiff: 100, drive: 'awd', split: 50 }, look: { wing: 1, pods: 0 },
     liveries: [
@@ -39,6 +47,8 @@ export const ENGINES = {
   r5v: { name: 'R5 2.2 20V', cyl: 5, nm: 225, nt: 4600, kw: 132, np: 6500, red: 7600, idle: 950, mass: 158, cost: 6800, cap: 0.2, snd: 'r5', cov: 'red', note: 'Dwadzieścia zaworów, blok zniesie o 0,2 bar więcej' },
   r6: { name: 'R6 2.5 24V', cyl: 6, nm: 245, nt: 4700, kw: 141, np: 5900, red: 6800, idle: 800, mass: 168, cost: 5000, snd: 'r6', cov: 'dark', note: 'Równy ciąg, dobra baza pod turbo' },
   r6i: { name: 'R6 3.0 żeliwny', cyl: 6, nm: 285, nt: 4400, kw: 162, np: 6000, red: 7000, idle: 800, mass: 225, cost: 8800, cap: 0.5, snd: 'r6', cov: 'dark', note: 'Ciężki blok, zniesie o 0,5 bar więcej niż inne' },
+  b6: { name: 'B6 3.0 chłodzony powietrzem', cyl: 6, lay: 'b', nm: 267, nt: 4300, kw: 150, np: 5900, red: 6800, idle: 900, mass: 182, cost: 6200, snd: 'r6', cov: 'alu', note: 'Płaska szóstka z wielkim wentylatorem, ciągnie od dołu' },
+  b6r: { name: 'B6 3.0 rajdowy', cyl: 6, lay: 'b', nm: 265, nt: 6000, kw: 188, np: 7000, red: 7800, idle: 1100, mass: 170, cost: 11500, snd: 'r6', cov: 'gold', note: 'Wersja na odcinki: 255 KM bez turbo, lubi obroty' },
   r6m: { name: 'R6 3.5 24V', cyl: 6, nm: 360, nt: 4750, kw: 232, np: 6900, red: 7400, idle: 950, mass: 200, cost: 9500, snd: 'r6', cov: 'alu', note: 'Najmocniejsza rzędówka bez turbo' },
   v8: { name: 'V8 4.0 32V', cyl: 8, nm: 400, nt: 4500, kw: 210, np: 5800, red: 6600, idle: 750, mass: 208, cost: 8500, lay: 'v', snd: 'v8', cov: 'dark', note: 'Gładki moment w całym zakresie' },
   v8b: { name: 'V8 7.0 big block', cyl: 8, lay: 'v', nm: 640, nt: 3600, kw: 290, np: 5000, red: 5800, idle: 700, mass: 300, cost: 13500, snd: 'v8', cov: 'red', note: 'Moment jak w ciężarówce, przód cięższy o pół dorosłego' },
@@ -250,8 +260,8 @@ export function buildSpec(p) {
   p = normalize(p); const b = BASES[p.base], E = ENGINES[p.engine], T = TURBOS[p.turbo], X = GEARBOXES[p.gearbox], U = SUSPS[p.susp], D = DRIVES[p.drive], Q = SCS[p.sc], Eh = EXHS[p.exh], In = INTAKES[p.intake], Cu = ECUS[p.ecu], Br = BRAKES[p.brk], Ty = TYRES[p.tyre], Kt = KITS[p.kit], Co = COOLS[p.cool], Cl = CLUTCHES[p.clutch], Df = DIFFS[p.diff];
   const m = Math.round(b.body + E.mass + T.mass + X.mass + U.mass + D.mass + Q.mass + Eh.mass + In.mass + Br.mass + Ty.mass + Co.mass + Cl.mass + Df.mass - EXTRA_MASS + LIGHTS[p.light].mass + Kt.mass) + p.ballast, load = GEAR + p.ballast, red = E.red + STAGES[p.stage].red + Cu.red, s = p.stiff / 100, ride = p.ride / 1000, top = p.top / 3.6;
   // cięższy silnik przesuwa środek masy do przodu
-  const cg0 = clamp(b.cg + (E.mass + Q.mass - ENGINES[b.stock.engine].mass) / (m - p.ballast) * 0.45, 0.46, 0.56), cg = cg0 + load * p.lz / 100 / m / b.wb;
-  const spec = { id: b.id, base: b.id, swh: p.swh, trim: p.trim, name: p.name, m, wb: b.wb, cg, cg0, cgx: -load * p.lx / 100 / m, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
+  const cg0 = clamp(b.cg + (b.rear ? -1 : 1) * (E.mass + Q.mass - ENGINES[b.stock.engine].mass) / (m - p.ballast) * 0.45, Math.min(0.46, b.cg - 0.03), 0.56), cg = cg0 + load * p.lz / 100 / m / b.wb;
+  const spec = { id: b.id, base: b.id, rear: !!b.rear, swh: p.swh, trim: p.trim, name: p.name, m, wb: b.wb, cg, cg0, cgx: -load * p.lx / 100 / m, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
     idle: E.idle, redline: red, cyl: E.cyl, snd: E.snd, vg: X.r.map((r) => r * top), shiftT: X.shift * Cl.k, cap: X.cap, boost: p.boost, turbo: p.turbo, lag: T.lag * Eh.lag, hold: Cu.lag || 0, pops: !!Cu.pops, intake: In.hi, gbx: X.shift < 0.2 ? 1 : 0, psc: p.psc, sc: Q.type || null, exh: Eh.lvl, press: +(p.boost + p.psc).toFixed(2), front: p.drive === 'awd' ? p.split / 100 : 0, lock: p.drive === 'awd' ? p.lock / 100 : 0,
     torque: (rpm) => naTorque(p.engine, p.stage, rpm) * Eh.k * Cu.k * Co.k * (In.k + In.hi * clamp(rpm / red, 0, 1) ** 2) * (1 - Q.loss * clamp(rpm / red, 0, 1)), scp: (rn) => p.psc * scAt(p.sc, rn), spool: (rn) => spoolAt(p.turbo, rn),
     drift: { angle: p.da * Math.PI / 180, hand: p.dh / 100, air: +((p.dp - DRIFT0.dp) / 0.7).toFixed(3), caster: (p.dc - DRIFT0.dc) / 3, diff: p.dd / 100 },

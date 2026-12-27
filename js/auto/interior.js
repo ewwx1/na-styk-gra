@@ -27,6 +27,7 @@ const TRIM = [
 const CLOTH = {
   w201: (x, w) => { x.fillStyle = '#2d3036'; x.fillRect(0, 0, w, w); for (let i = 0; i < 4; i++) { x.fillStyle = 'rgba(120,128,140,.35)'; x.fillRect(i * w / 4 + 6, 0, 10, w); x.fillRect(0, i * w / 4 + 6, w, 10); x.fillStyle = 'rgba(20,21,24,.6)'; x.fillRect(i * w / 4 + 34, 0, 16, w); x.fillRect(0, i * w / 4 + 34, w, 16); } },
   delta: (x, w) => { x.fillStyle = '#23252a'; x.fillRect(0, 0, w, w); const n = 8, q = w / n; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { x.fillStyle = (i + j) % 2 ? '#7d2a26' : '#3b3e45'; x.beginPath(); x.moveTo(i * q, j * q); x.lineTo((i + 0.55) * q, j * q); x.lineTo(i * q, (j + 0.55) * q); x.fill(); } },
+  p911: (x, w) => { x.fillStyle = '#c9c2b4'; x.fillRect(0, 0, w, w); const q = w / 16; x.fillStyle = '#1d1c1e'; for (let j = 0; j < 16; j += 2) for (let i = 0; i < 16; i += 2) { x.fillRect(i * q, j * q, q, q); x.beginPath(); x.moveTo(i * q + q, j * q); x.lineTo(i * q + 2 * q, j * q); x.lineTo(i * q + q, j * q + q); x.fill(); x.beginPath(); x.moveTo(i * q, j * q + q); x.lineTo(i * q + q, j * q + q); x.lineTo(i * q, j * q + 2 * q); x.fill(); } },   // pepitka
   quattro: (x, w) => { x.fillStyle = '#33312f'; x.fillRect(0, 0, w, w); for (let i = 0; i < 16; i++) { x.fillStyle = i % 4 === 0 ? '#a08a62' : i % 2 ? '#26241f' : '#4a453d'; x.fillRect(i * w / 16, 0, w / 34, w); } },
 };
 // przekrój deski: [wysokość względem podszybia, cofnięcie od szyby]; zaczyna się przy szybie, kończy przy kolanach

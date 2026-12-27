@@ -16,7 +16,7 @@ export const about = (...maps) => Math.max(1, Math.round(maps.reduce((a, m) => a
 // nagroda rośnie z długością: półtorej minuty to stawka podstawowa, krótszy odcinek nie płaci mniej
 export const pays = (m) => Math.max(1, REF[m] / 93);
 const REV = 2;   // zmiana odcinków unieważnia puchar zaczęty na starym układzie
-export const DRIVERS = [{ name: 'Kruk', base: 'quattro', k: 0.97 }, { name: 'Sowa', base: 'delta', k: 1.0 }, { name: 'Bielik', base: 'w201', k: 1.03 }, { name: 'Czapla', base: 'delta', k: 1.07 }, { name: 'Dudek', base: 'w201', k: 1.12 }];
+export const DRIVERS = [{ name: 'Kruk', base: 'quattro', k: 0.97 }, { name: 'Sowa', base: 'delta', k: 1.0 }, { name: 'Bielik', base: 'w201', k: 1.03 }, { name: 'Czapla', base: 'p911', k: 1.07 }, { name: 'Dudek', base: 'w201', k: 1.12 }];
 const FIELD = { easy: 1.10, normal: 1.03, hard: 0.96 };
 export const SERVICE_MIN = 45, LATE = 10;               // minuty serwisu i kara za każdą dodatkową [s]
 
