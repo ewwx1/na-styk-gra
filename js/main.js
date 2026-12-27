@@ -9,6 +9,7 @@ import { assistSteer, assistBrake, speedProfile, LEVELS } from './auto/assist.js
 import { BASES, buildSpec } from './auto/parts.js';
 import { Walk } from './garaz/walk.js';
 import { INV, Modes } from './wyscig/modes.js';
+import { TEAM } from './wyscig/ekipa.js';
 import { ORDER } from './trasa/maps.js';
 import { about, medals, pays } from './wyscig/cup.js';
 import { ZALECANE } from './wyscig/zalecane.js';
@@ -164,7 +165,7 @@ let dt0, cnt; g.on = (type, e) => { if (type === 'quality') { S.q8 = e; keep(); 
   if (type === 'refuse') { toast('Za szybko na niższy bieg', 'bad', 900); snd.tone(150, 0.1, 0.16, 'square', 110); }
   if (type === 'reset') { toast(g.duel || g.T.loop || (g.roam && !g.roam.run) ? 'Powrót na drogę' : `Powrót na drogę +${RULES.reset} s`, 'bad'); }
   if (type === 'wrong') toast('Jedziesz pod prąd, zawróć', 'bad', 1900);
-  if (type === 'finish') { snd.horn(); if (tutor.owns(g.race)) { tutor.driven(); return; } S.seen++; if (g.duel) { modes.fin = g.race.t; const run = g.race; setTimeout(() => { if (ui !== 'race' || g.race !== run) return; ui = 'done'; $('hud').hidden = $('touch').hidden = true; modes.board(); leave(); }, 2200); } else done(e.total); }
+  if (type === 'finish') { snd.horn(); if (tutor.owns(g.race)) { tutor.driven(); return; } S.seen++; if (g.duel) { modes.fin = g.race.t; const run = g.race; modes.won = g.demo ? 0 : pay(g.mapId, e.total, run.closes); db.money += modes.won; keep(); setTimeout(() => { if (ui !== 'race' || g.race !== run) return; ui = 'done'; $('hud').hidden = $('touch').hidden = true; modes.board(); leave(); }, 2200); } else done(e.total); }
 };
 // 10 próbek na sekundę wystarcza, bo duch i tak jest wygładzany między nimi
 const thin = (a) => { const o = []; for (let i = 0; i + 6 < a.length; i += 14) for (let k = 0; k < 7; k++) o.push(a[i + k]); return o; };
@@ -179,9 +180,11 @@ function gap(n) {
 const MEDAL = ['złoto', 'srebro', 'brąz']; let aim = null;
 function target() { const M = g.mapId, j = onTest(); if (j) return { j }; const b = bestOf(M, S.car)?.t ?? 1e9, L = medals(M), k = L.findLastIndex((m) => b > m); return k < 0 ? { t: `rekord ${fmt(b, 1)}` } : { t: `${MEDAL[k]} ${fmt(L[k], 0)}` }; }
 const aimText = (r) => (!aim ? '' : aim.j ? `, ${aim.j.test.t ? 'cel ' + fmt(aim.j.test.t, 0) : `błędy ${r.hits + r.misses + r.resets} z ${aim.j.test.clean}`}, na styk ${r.closes} z ${aim.j.extra}` : `, ${aim.t}`);
+// nagroda za odcinek: ta sama w pojedynkę i w wyścigu ze znajomymi albo botami
+const pay = (map, t, closes) => prize(medals(map).findIndex((m) => t <= m), closes, pays(map));
 function done(t) {
   const M0 = g.mapId, r = g.race, old = bestOf(M0, S.car), j = onTest(M0), mine = !isClient(proj()), rec = mine && (!old || t < old.t), res = j && !g.demo ? drive(j, proj(), M0, r, t) : null; if (!g.demo) { db.jobs.swap = 1; deliverYard(db); } if (rec && !g.demo) { (db.best[M0] ||= {})[S.car] = { t: +t.toFixed(3), sp: r.splits.map((v) => +v.toFixed(3)), car: proj(), hz: 10, f: pack(thin(g.rec)) }; }
-  const M = medals(M0), k = M.findIndex((m) => t <= m), run = g.race, won = g.demo ? 0 : prize(k, r.closes, pays(M0)); db.money += won; const cup = modes.after(t), bad = broken(g.car.dmg).length; keep();
+  const M = medals(M0), k = M.findIndex((m) => t <= m), run = g.race, won = g.demo ? 0 : pay(M0, t, r.closes); db.money += won; const cup = modes.after(t), bad = broken(g.car.dmg).length; keep();
   setTimeout(() => { if (ui !== 'race' || g.race !== run) return; ui = 'done'; $('hud').hidden = $('touch').hidden = true;
     const w = j && wage(j, modes.damage()), dt = !mine || !k ? 0 : t - M[k < 0 ? 2 : k - 1], row = (a) => shop.orders.list(a);
     const jobs = res ? `<div class="chk">${row([['Warunki techniczne', res.tech, ''], [`Jazda próbna: ${testText(j)}`, res.run, j.test.t ? '' : `${r.hits + r.misses + r.resets}`], [`Premia: ${closes(j.extra)}`, res.extra, String(r.closes)]])}</div>` : '';
@@ -245,7 +248,7 @@ $('gguide').onclick = () => guide.open();
 $('gwalk').onclick = () => { if (!g.garage.job) stroll(true); };
 g.shop = shop; g.walk = walk; menu(); place(); quality(); const linked = location.hash.length > 1, progress = new Progress({ db, key: KEY, panel, cash, freeze: () => { g.manual = true; } }); $('card').addEventListener('click', (e) => progress.click(e)); modes.invited(); progress.arrive();
 // link z zaproszeniem albo z zapisem wklejony w otwartej już grze: przeglądarka sama nie przeładuje strony
-addEventListener('hashchange', () => { if (location.hash.startsWith(INV) || location.hash.startsWith(TAG)) { keep(); location.reload(); } });
+addEventListener('hashchange', () => { if (location.hash.startsWith(INV) || location.hash.startsWith(TEAM) || location.hash.startsWith(TAG)) { keep(); location.reload(); } });
 // samouczek; zaproszenie do pokoju i wczytywanie postępów mają pierwszeństwo, wtedy powitanie czeka do następnego razu
 const tutor = g.tutor = new Tutor({ g, db, S, inp, snd, fresh, touch: TOUCH, ui: () => ui, shop, keep, panel, menu, toMenu, garage, toast, frail: () => modes.frail(), ride: () => fonts.then(() => ride(modes.want())), start: () => modes.go() }); if ($('panel').hidden && !linked) tutor.welcome();
 // napisy na autach i banerach rysuje canvas, więc krój musi być gotowy wcześniej

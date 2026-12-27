@@ -6,6 +6,7 @@ import { change, road, kindOf, sets, traits } from '../auto/tyres.js';
 import { PARTS, PATCH, broken, fix, minutes, price, readDamage, worst } from '../auto/damage.js';
 import { about, CUPS, DRIVERS, LATE, SERVICE_MIN, finishStage, left, newCup, over, place, prizeOf, readCup, repair, rivalTime, table } from './cup.js';
 import { Net, cleanCode, newCode } from './net.js';
+import { TEAM, TeamHost, joinTeam, readLink, teamLink } from './ekipa.js';
 import { RANKS, isClient, rankOf } from './jobs.js';
 import { MAX, Rivals } from './rivals.js';
 import { HURT } from '../dzwiek/tools.js';
@@ -20,11 +21,11 @@ const plural = (n, a, b, c) => (n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 1
 export class Modes {
   constructor(o) {
     Object.assign(this, o); const { db, S } = this; if (!['free', 'solo', 'cup', 'net'].includes(S.mode)) S.mode = 'solo'; db.dmg = db.dmg && typeof db.dmg === 'object' ? db.dmg : {}; db.cup = readCup(db.cup); if (db.cup && !db.projects.some((p) => p.id === db.cup.car)) db.cup = null; S.bots = Math.min(MAX - 1, Math.max(0, S.bots ?? 2) | 0); S.pick = CUPS[S.pick] ? S.pick : 'las';
-    this.net = new Net({ state: (id, d) => this.state(id, d), lobby: () => this.lobby(), left: (id) => this.gone(id), lost: () => this.lost() }); this.net.onJoin = () => { $('panel').hidden = true; this.menu(); }; this.net.onFail = () => this.toast('Przeglądarki nie znalazły drogi do siebie', 'bad', 3500);
+    this.net = new Net({ state: (id, d) => this.state(id, d), lobby: () => this.lobby(), left: (id) => this.gone(id), lost: () => this.lost() }); this.net.onJoin = () => { if ($('card').querySelector('#kodja,[data-do=teamstop]')) $('panel').hidden = true; this.menu(); }; this.net.onFail = () => this.toast('Przeglądarki nie znalazły drogi do siebie', 'bad', 3500);
     this.sent = 0; this.seen = {}; this.goN = null; this.sig = {}; addEventListener('pagehide', () => this.net.leave());
     $('modes').onclick = (e) => { const m = e.target.closest('[data-mode]')?.dataset.mode; if (m) { S.mode = m; this.keep(); this.menu(); this.fit(); } };
     $('modes').onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const B = [...$('modes').children], b = B[(B.indexOf(document.activeElement) + d + B.length) % B.length]; b.focus(); b.click(); };
-    document.addEventListener('click', (e) => this.click(e)); $('menu').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'jcode') this.join(); }); $('menu').addEventListener('change', (e) => { if (e.target.id === 'nick') { S.nick = e.target.value.trim().slice(0, 14); this.keep(); this.net.set({ n: this.nick }); } });
+    document.addEventListener('click', (e) => this.click(e)); $('menu').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'jcode') { e.preventDefault(); (WEB() ? this.teamJoin() : this.join()); } });   // bez preventDefault ten sam Enter klika przycisk w nowym oknie $('menu').addEventListener('change', (e) => { if (e.target.id === 'nick') { S.nick = e.target.value.trim().slice(0, 14); this.keep(); this.net.set({ n: this.nick }); } });
   }
   get cup() { return this.db.cup; } get nick() { return this.S.nick || 'Gracz'; }
   frail(l = this.S.lvl) { return this.S.dmg === false ? 0 : FRAIL[l]; }
@@ -60,18 +61,19 @@ export class Modes {
   }
   // miasto: bez startu i mety, wjeżdża każdy z pokoju, kiedy chce
   freeHtml() {
-    const N = this.net, who = N.live ? N.players().filter((p) => !p.me) : [], list = this.g.city?.list() || ''; return `<p style="margin-top:12px">Wyjeżdżasz z garażu na ulice Warszawy. Kliknij odcinek albo strefę, a zaczniesz właśnie tam. Po tej stronie Wisły centrum do driftu, po drugiej szuter i las.</p><div class="lst"><button class="rowsel" data-do="friends"><span><b>${N.live ? 'Jeździsz ze znajomymi' : 'Zaproś znajomych'}</b><small>${N.live ? (who.length ? who.map((p) => `${this.esc(String(p.d.n || 'Gracz').slice(0, 14))}${p.d.f ? ' jest w mieście' : ''}`).join(', ') : 'Czekasz na pierwszą osobę') : `Do ${MAX} aut na jednej mapie, każdy wjeżdża, kiedy chce`}</small></span><span>${N.live && N.code ? N.code : ''}</span></button></div>${list}`;
+    const N = this.net, who = N.live ? N.players().filter((p) => !p.me) : [], list = this.g.city?.list() || ''; return `<p style="margin-top:12px">Wyjeżdżasz z garażu na ulice Warszawy. Kliknij odcinek albo strefę, a zaczniesz właśnie tam. Po tej stronie Wisły centrum do driftu, po drugiej szuter i las.</p><div class="lst"><button class="rowsel" data-do="friends"><span><b>${N.live ? 'Jeździsz ze znajomymi' : 'Zaproś znajomych'}</b><small>${N.live ? (who.length ? who.map((p) => `${this.esc(String(p.d.n || 'Gracz').slice(0, 14))}${p.d.f ? ' jest w mieście' : ''}`).join(', ') : 'Czekasz na pierwszą osobę') : `Do ${MAX} aut na jednej mapie, każdy wjeżdża, kiedy chce`}</small></span><span>${N.live ? N.code || N.link.team?.code || '' : ''}</span></button></div>${list}`;
   }
+  codeField(act) { return `<div class="fld"><input id="jcode" maxlength="4" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="Kod z 4 cyfr" aria-label="Kod od znajomego"><button class="b2" data-do="${act}">Dołącz</button></div>`; }
   doorHtml() {
-    const esc = this.esc; return `<h2>Twoje imię na liście</h2><div class="fld" style="grid-template-columns:1fr;margin-top:0"><input id="nick" maxlength="14" autocomplete="off" placeholder="Gracz" aria-label="Twoje imię na liście" value="${esc(this.S.nick || '')}"></div>${WEB() ? `<h2>Wyścig przez internet</h2><button class="b2 wide" style="margin-top:0" data-do="wirehost">Zaproś znajomego</button><p style="margin-top:12px" id="neterr">${this.err || 'Wysyłasz link, a znajomy odsyła Ci kod. Oboje musicie mieć grę otwartą.'}</p><button class="lnk" data-do="wire">Jak działa połączenie</button>` : `<h2>Pokój</h2><button class="b2 wide" style="margin-top:0" data-do="host">Załóż pokój</button><div class="fld"><input id="jcode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Kod od znajomego" aria-label="Kod pokoju"><button class="b2" data-do="join">Dołącz</button></div><p style="margin-top:12px" id="neterr">${this.err || 'Kod działa, gdy obie osoby otworzą tę samą stronę gry i mają do niej dostęp.'}</p><button class="lnk" data-do="wire">Połącz komputery bezpośrednio</button>`}`;
+    const esc = this.esc; return `<h2>Twoje imię na liście</h2><div class="fld" style="grid-template-columns:1fr;margin-top:0"><input id="nick" maxlength="14" autocomplete="off" placeholder="Gracz" aria-label="Twoje imię na liście" value="${esc(this.S.nick || '')}"></div>${WEB() ? `<h2>Ekipa</h2><button class="b2 wide" style="margin-top:0" data-do="teamhost">Załóż ekipę</button>${this.codeField('teamjoin')}<p style="margin-top:12px" id="neterr">${this.err || 'Załóż ekipę i wyślij znajomym link albo podaj im 4 cyfry. Wszyscy muszą mieć grę otwartą.'}</p><button class="lnk" data-do="wire">Nie działa? Połącz ręcznie</button>` : `<h2>Pokój</h2><button class="b2 wide" style="margin-top:0" data-do="host">Załóż pokój</button>${this.codeField('join')}<p style="margin-top:12px" id="neterr">${this.err || 'Kod działa, gdy obie osoby otworzą tę samą stronę gry i mają do niej dostęp.'}</p><button class="lnk" data-do="wire">Połącz komputery bezpośrednio</button>`}`;
   }
   lobbyHtml() {
-    const N = this.net, P = N.players(), esc = this.esc, wire = N.kind === 'wire', m = this.want(); return `${wire ? '' : `<div class="code"><b>${esc(N.code)}</b><small>Podaj ten kod znajomym. Zmieszczą się ${MAX} auta.</small></div>`}<h2>W pokoju</h2><ol class="legs">${P.map((p, i) => `<li class="${p.me ? 'now' : ''}"><span>${esc(String(p.d.n || 'Gracz').slice(0, 14))}${i ? '' : ', prowadzi'}</span><span>${p.d.r === m ? BASES[normalize(p.d.b).base].short : 'wczytuje'}</span></li>`).join('')}</ol>${wire && N.link.host && P.length < MAX ? '<button class="b2 wide" data-do="invite">Zaproś gracza</button>' : ''}${N.host ? '' : `<p style="margin-top:12px">Odcinek: <b>${MAPS[m].name}</b>. Wybiera go prowadzący.</p>`}<button class="b2 wide" data-do="downtown">Jedźcie na miasto</button><button class="lnk" data-do="leave">Wyjdź z pokoju</button>`;
+    const N = this.net, P = N.players(), esc = this.esc, wire = N.kind === 'wire', team = N.link?.team, m = this.want(); return `${N.link?.teaming && !team ? '<p role="status">Zakładam ekipę</p>' : ''}${team ? `<div class="code"><b>${team.code}</b><small>Podaj 4 cyfry albo wyślij link. Kto ma link, wchodzi od razu.</small></div><button class="b2 wide" data-do="teamlink">Kopiuj link do ekipy</button>` : ''}${wire ? '' : `<div class="code"><b>${esc(N.code)}</b><small>Podaj ten kod znajomym. Zmieszczą się ${MAX} auta.</small></div>`}<h2>W pokoju</h2><ol class="legs">${P.map((p, i) => `<li class="${p.me ? 'now' : ''}"><span>${esc(String(p.d.n || 'Gracz').slice(0, 14))}${i ? '' : ', prowadzi'}</span><span>${p.d.r === m ? BASES[normalize(p.d.b).base].short : 'wczytuje'}</span></li>`).join('')}</ol>${wire && !N.link.teaming && N.link.host && P.length < MAX ? '<button class="b2 wide" data-do="invite">Zaproś gracza</button>' : ''}${N.host ? '' : `<p style="margin-top:12px">Odcinek: <b>${MAPS[m].name}</b>. Wybiera go prowadzący.</p>`}<button class="b2 wide" data-do="downtown">Jedźcie na miasto</button><button class="lnk" data-do="leave">Wyjdź z pokoju</button>`;
   }
   click(e) {
     const q = (k) => e.target.closest?.(`[data-${k}]`)?.dataset[k], a = q('do'), c = q('cup'), b = q('bots'), f = q('fix'), ty = q('tyre'), S = this.S; if (ty) this.tyre(ty, !!e.target.closest('#card')); if (c) { S.pick = c; this.keep(); this.draw(); } if (b !== undefined && b !== null) { S.bots = +b; this.keep(); this.draw(); } if (f) this.mend(f);
     if (a) ({ friends: () => { S.mode = 'net'; this.keep(); this.menu(); this.fit(); }, downtown: () => { S.mode = 'free'; this.keep(); this.menu(); this.fit(); }, jobs: () => this.garage('jobs'), junk: () => this.garage('junk'), tyres: () => { $('panel').hidden = true; const p = this.racer(); if (p.id !== S.car) { S.car = p.id; this.keep(); } this.garage('tyre'); }, ride: () => { $('panel').hidden = true; this.start(); }, service: () => { if (this.ui() === 'done') { this.toMenu(); this.fit(); } this.service(); }, quitcup: () => this.panel('<h2>Porzucić puchar?</h2><p>Dotychczasowe czasy przepadną. Uszkodzenia auta zostaną.</p><div class="btns"><button data-do="dropcup">Porzuć</button><button data-a="close">Zostań</button></div>'), dropcup: () => { if (this.cup?.dmg) this.db.dmg[this.cup.car] = this.cup.dmg; this.db.cup = null; $('panel').hidden = true; this.keep(); this.menu(); this.fit(); }, patch: () => { this.heal('patch'); this.service(); }, ready: () => { this.cup.open = false; this.keep(); $('panel').hidden = true; if (this.ui() !== 'menu') this.toMenu(); this.menu(); this.load(this.want()).then(() => this.start()); }, cupmenu: () => { this.S.mode = 'cup'; this.toMenu(); this.fit(); },
-      host: () => this.host(), join: () => this.join(), leave: () => { this.net.leave(); this.err = ''; this.menu(); this.fit(); }, wire: () => this.wireUi(), invite: () => this.invite(), wirehost: () => this.wireHost(), wirejoin: () => this.wireJoin(), wireok: () => this.wireOk(), copy: () => { const t = $('kodja'); t.select(); (navigator.clipboard?.writeText(t.value) || Promise.reject()).then(() => { e.target.textContent = 'Skopiowane'; }, () => { try { document.execCommand('copy'); e.target.textContent = 'Skopiowane'; } catch { e.target.textContent = 'Zaznaczone, wciśnij Ctrl+C'; } }); }, again: () => this.launch(), room: () => { this.S.mode = 'net'; this.toMenu(); } })[a]?.();
+      host: () => this.host(), join: () => this.join(), leave: () => { this.net.leave(); this.err = ''; this.menu(); this.fit(); }, wire: () => this.wireUi(), invite: () => this.invite(), wirehost: () => this.wireHost(), teamhost: () => this.teamHost(), teamjoin: () => this.teamJoin(), teamin: () => { this.takeNick('wnick'); this.teamJoin(this.invitation); }, teamlink: () => this.copyLink(e.target), teamstop: () => { this.net.leave(); $('panel').hidden = true; this.err = ''; this.menu(); this.fit(); }, admit: () => this.answer(true), refuse: () => this.answer(false), wirejoin: () => this.wireJoin(), wireok: () => this.wireOk(), copy: () => { const t = $('kodja'); t.select(); (navigator.clipboard?.writeText(t.value) || Promise.reject()).then(() => { e.target.textContent = 'Skopiowane'; }, () => { try { document.execCommand('copy'); e.target.textContent = 'Skopiowane'; } catch { e.target.textContent = 'Zaznaczone, wciśnij Ctrl+C'; } }); }, again: () => this.launch(), room: () => { this.S.mode = 'net'; this.toMenu(); } })[a]?.();
   }
 
   // ---------- opony przed startem: gra mówi, jaka jest droga, komplet wybiera gracz ----------
@@ -117,7 +119,8 @@ export class Modes {
   // ---------- pokój ----------
   hello() { return { n: this.nick, b: this.proj(), m: this.S.map, r: this.g.loading ? '' : this.g.mapId || '', c: null, x: [], t: 0, go: null, f: 0 }; }
   async connect(kind, code) { this.err = 'Łączę'; this.menu(); this.goN = null; this.seen = {}; try { await this.net.open(kind, code, this.hello()); this.err = ''; } catch (e) { this.err = e.message === 'noroom' ? 'Ta strona nie pozwala Ci na pokój z kodem. Połącz komputery bezpośrednio, przycisk jest niżej.' : 'Nie udało się wejść do pokoju. Spróbuj jeszcze raz.'; } this.menu(); this.fit(); }
-  host() { const nick = $('nick')?.value.trim(); if (nick) this.S.nick = nick.slice(0, 14); this.keep(); return this.connect(LOCAL && !window.claude ? 'tab' : 'room', newCode()); }
+  takeNick(id = 'nick') { const nick = $(id)?.value.trim(); if (nick) this.S.nick = nick.slice(0, 14); this.keep(); }
+  host() { this.takeNick(); return this.connect(LOCAL && !window.claude ? 'tab' : 'room', newCode()); }
   join() { const c = cleanCode($('jcode').value), nick = $('nick').value.trim(); if (nick) this.S.nick = nick.slice(0, 14); this.keep(); if (c.length < 4) { $('neterr').textContent = 'Kod ma 4 znaki.'; return; } return this.connect(LOCAL && !window.claude ? 'tab' : 'room', c); }
   lobby() {
     if (!this.net.live) return; const sig = JSON.stringify(this.net.players().map(({ id, d }) => [id, d.n, d.m, d.r, d.j, d.go?.n, d.b?.base, d.f])); if (sig === this.lsig) return; this.lsig = sig; const B = this.net.boss, go = B?.d.go; this.net.host || this.fit();
@@ -157,8 +160,38 @@ export class Modes {
   }
   order() { const g = this.g, all = [{ name: this.net.live ? this.nick : 'Ty', me: true, s: g.car.s, fin: this.fin, v: g.car.speed }, ...g.rivals.all.map((r) => ({ name: r.name, s: r.C.s, fin: r.fin, v: r.C.speed }))]; return all.sort((a, b) => (a.fin || 1e9) - (b.fin || 1e9) || b.s - a.s); }
   board() {
-    const O = this.order(), i = O.findIndex((o) => o.me), a = O[0].fin, on = O.some((o) => !o.fin), h = `<h2>${i + 1}. miejsce</h2><p>${MAPS[this.g.mapId].name}${on ? ', część aut jeszcze jedzie' : ''}</p><table class="tab" style="margin-bottom:16px">${O.map((o, k) => `<tr${o.me ? ' class="me"' : ''}><td>${k + 1}</td><td>${this.esc(o.name)}</td><td>${o.fin ? (k ? '+' + (o.fin - a).toFixed(1).replace('.', ',') + ' s' : this.fmt(o.fin, 1)) : 'na trasie'}</td></tr>`).join('')}</table><div class="btns">${!this.net.live || this.net.host ? '<button data-do="again">Rewanż</button>' : ''}<button data-do="room">${this.net.live ? 'Pokój' : 'Menu'}</button></div>`;
+    const O = this.order(), i = O.findIndex((o) => o.me), a = O[0].fin, on = O.some((o) => !o.fin), h = `<h2>${i + 1}. miejsce</h2><p>${MAPS[this.g.mapId].name}${on ? ', część aut jeszcze jedzie' : ''}</p>${this.won && !this.S.free ? `<p class="won">Nagroda ${this.cash(this.won)}, masz ${this.cash(this.db.money)}</p>` : ''}<table class="tab" style="margin-bottom:16px">${O.map((o, k) => `<tr${o.me ? ' class="me"' : ''}><td>${k + 1}</td><td>${this.esc(o.name)}</td><td>${o.fin ? (k ? '+' + (o.fin - a).toFixed(1).replace('.', ',') + ' s' : this.fmt(o.fin, 1)) : 'na trasie'}</td></tr>`).join('')}</table><div class="btns">${!this.net.live || this.net.host ? '<button data-do="again">Rewanż</button>' : ''}<button data-do="room">${this.net.live ? 'Pokój' : 'Menu'}</button></div>`;
     if (h !== this.bh) { this.bh = h; const f = document.activeElement?.dataset?.do; this.panel(h); if (f) $('card').querySelector(`[data-do=${f}]`)?.focus({ preventScroll: true }); }
+  }
+
+  // ---------- ekipa na 4 cyfry albo link ----------
+  async teamHost() {
+    this.takeNick(); await this.connect('wire', ''); const L = this.net.link; if (!L) return; L.teaming = true; L.lead(); this.menu();
+    try {
+      const T = await TeamHost.open({ link: L, name: () => this.nick, room: (coming) => this.net.players().length + coming < MAX, ask: (n) => this.knock(n) });
+      if (this.net.link !== L) return T.close(); L.team = T; this.err = ''; this.menu();
+    } catch { if (this.net.link === L) { this.net.leave(); this.err = 'Serwer, który łączy ekipę, nie odpowiada. Spróbuj jeszcze raz albo połącz ręcznie.'; this.menu(); } }
+  }
+  copyLink(btn) { const T = this.net.link?.team; if (!T) return; const link = teamLink(location.href, T.code, T.secret), ok = () => { btn.textContent = 'Skopiowane'; }; (navigator.clipboard?.writeText(link) || Promise.reject()).then(ok, () => this.panel(`<h2>Link do ekipy</h2><textarea class="ta" id="teamurl" readonly aria-label="Link do ekipy">${this.esc(link)}</textarea><div class="btns"><button data-a="close">Zamknij</button></div>`)); }
+  // ktoś wpisał sam kod: pasek na wierzchu, żeby nie przerywać jazdy ani garażu
+  knock(name) {
+    const next = (this.knocks || Promise.resolve()).then(() => new Promise((done) => {
+      const L = this.net.link; if (!L?.team) return done(false); const d = document.createElement('div'); d.id = 'knock'; d.setAttribute('role', 'alertdialog'); d.innerHTML = `<b>${this.esc(name)} chce dołączyć</b><button data-do="admit">Wpuść</button><button data-do="refuse">Nie</button>`; document.body.append(d);
+      const gone = setInterval(() => { if (this.net.link !== L) this.answer(false); }, 500); this.answer = (v) => { clearInterval(gone); d.remove(); this.answer = () => {}; done(v); };
+    })); this.knocks = next; return next;
+  }
+  async teamJoin(invite) {
+    const code = invite?.code || cleanCode($('jcode').value); this.takeNick(); if (code.length !== 4) { $('neterr').textContent = 'Kod ma 4 cyfry.'; return; }
+    this.panel(`<h2>Dołączasz do ekipy</h2><p id="teamstat" role="status">Łączę z ekipą</p><div class="btns"><button data-do="teamstop">Anuluj</button></div>`);
+    await this.connect('wire', ''); const L = this.net.link; if (!L) return; const say = (t) => { this.err = t; const e = $('teamstat') || $('neterr'); if (e) e.textContent = t; }; say('Szukam ekipy ' + code);
+    try {
+      await joinTeam({ link: L, code, secret: invite?.secret, name: this.nick, status: say, connected: () => this.net.peers.size > 0, alive: () => this.net.link === L });
+      this.err = ''; if ($('teamstat')) $('panel').hidden = true; this.menu();
+    } catch (e) {
+      if (this.net.link !== L) return; this.net.leave();
+      const why = { nobody: `Nie ma ekipy ${code}. Sprawdź cyfry i czy prowadzący ma grę otwartą.`, full: 'Ekipa jest pełna.', refused: 'Prowadzący nie wpuścił.', silent: 'Prowadzący nie odpowiada.', broker: 'Serwer, który łączy ekipę, nie odpowiada. Spróbuj jeszcze raz albo połącz ręcznie.', route: 'Przeglądarki nie znalazły drogi do siebie. Spróbujcie z innej sieci.' }[e.message] || 'Nie udało się dołączyć. Spróbuj jeszcze raz.';
+      say(why); const stop = $('card').querySelector('[data-do=teamstop]'); if (stop) stop.textContent = 'Zamknij'; this.menu();
+    }
   }
 
   // ---------- bezpośrednie połączenie: dwa kody przez komunikator ----------
@@ -169,8 +202,15 @@ export class Modes {
   }
   // wejście z linku: zaproszenie znika z paska adresu, bo działa tylko raz
   invited() {
+    if (location.hash.startsWith(TEAM)) return this.invitedTeam();
     if (!location.hash.startsWith(INV)) return; const code = bare(location.hash); history.replaceState(null, '', location.pathname + location.search); this.S.mode = 'net'; this.keep(); this.menu(); this.step = 'join';
     this.panel(`<h2>Znajomy zaprasza do wyścigu</h2><p>Podaj imię, a potem odeślij kod, który się pokaże.</p><div class="fld" style="grid-template-columns:1fr"><input id="wnick" maxlength="14" autocomplete="off" placeholder="Gracz" aria-label="Twoje imię na liście" value="${this.esc(this.S.nick || '')}"></div><textarea id="kodty" hidden></textarea><p id="werr" style="margin:8px 4px 12px"></p><div class="btns"><button data-do="wireok">Dołącz</button><button data-a="close">Nie teraz</button></div>`); $('kodty').value = code; $('wnick').focus();
+  }
+  // link do ekipy: kto ma już imię, wchodzi bez klikania; nowy podaje je raz
+  invitedTeam() {
+    const inv = readLink(location.hash); history.replaceState(null, '', location.pathname + location.search); if (!inv) return; this.S.mode = 'net'; this.keep(); this.menu();
+    if (this.S.nick) return this.teamJoin(inv); this.invitation = inv;
+    this.panel(`<h2>Znajomy zaprasza do ekipy</h2><p>Jak masz na imię?</p><div class="fld" style="grid-template-columns:1fr"><input id="wnick" maxlength="14" autocomplete="off" placeholder="Gracz" aria-label="Twoje imię na liście"></div><div class="btns"><button data-do="teamin">Dołącz</button><button data-a="close">Nie teraz</button></div>`); $('wnick').onkeydown = (e) => { if (e.key !== 'Enter') return; e.preventDefault(); this.click({ target: $('card').querySelector('[data-do=teamin]') }); }; $('wnick').focus();
   }
   wireJoin() { this.step = 'join'; this.panel('<h2>Dołącz do znajomego</h2><p>1. Wklej kod zaproszenia.</p><textarea class="ta" id="kodty" aria-label="Kod zaproszenia" placeholder="Kod od znajomego"></textarea><p id="werr" style="margin:8px 4px 12px"></p><div class="btns"><button data-do="wireok">Dalej</button><button data-a="close">Zamknij</button></div>'); }
   async wireOk() {

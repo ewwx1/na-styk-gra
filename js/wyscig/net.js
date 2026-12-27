@@ -1,10 +1,11 @@
 // Gra przez sieć. Każdy rozsyła cały swój stan, a odbiorca bierze najnowszy, więc zgubiona wiadomość niczego nie psuje.
 // Trzy drogi: pokój strony Claude, bezpośrednie połączenie przeglądarek (kod przez komunikator) i dwie karty jednego komputera.
 import { MAX } from './rivals.js';
+import { teamCode } from './ekipa.js';
 
 const now = () => performance.now(), rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (v) => (v % 36).toString(36)).join('');
-const ABC = 'ABCDEFGHJKLMNPRSTUWXYZ23456789'; export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (v) => ABC[v % ABC.length]).join('');
-export const cleanCode = (s) => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+export { teamCode as newCode };
+export const cleanCode = (s) => String(s).replace(/\D/g, '').slice(0, 4);
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
 const wait = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms, null))]);
 
@@ -40,11 +41,14 @@ class WireLink {
     const end = () => { if (id && this.ch.get(id) === ch) { this.ch.delete(id); this.net.gone(id); this.relay(id, JSON.stringify({ id, bye: 1 })); if (!this.host) this.net.lost(); } }; ch.onclose = end; c.onconnectionstatechange = () => { if (c.connectionState === 'failed') { if (!id) this.net.onFail?.(); end(); } };
   }
   relay(from, raw) { if (this.host) for (const [k, ch] of this.ch) if (k !== from && ch.readyState === 'open' && ch.bufferedAmount < 60000) ch.send(raw); }
-  async invite() { this.host = true; if (this.wait?.signalingState === 'have-local-offer' && this.offer) return this.offer; this.wait?.close(); this.offer = ''; const c = this.wait = this.peer(); this.wire(c.createDataChannel('gra'), c); await c.setLocalDescription(await c.createOffer()); return (this.offer = await this.ready(c)); }
+  async invite() { this.lead(); if (this.wait?.signalingState === 'have-local-offer' && this.offer) return this.offer; this.wait?.close(); this.offer = ''; const c = this.wait = this.peer(); this.wire(c.createDataChannel('gra'), c); await c.setLocalDescription(await c.createOffer()); return (this.offer = await this.ready(c)); }
+  lead() { this.host = true; this.net.set({ j: 1 }); }
+  // osobne zaproszenie dla każdego z ekipy, kilku może wchodzić naraz
+  async offer() { this.lead(); const c = this.peer(); this.wire(c.createDataChannel('gra'), c); await c.setLocalDescription(await c.createOffer()); return { sdp: await this.ready(c), accept: async (code) => { const o = await unzip(code); if (o.t !== 'answer') throw new Error('code'); await c.setRemoteDescription({ type: 'answer', sdp: String(o.s) }); } }; }
   async accept(code) { const o = await unzip(code); if (o.t !== 'answer' || !this.wait) throw new Error('code'); await this.wait.setRemoteDescription({ type: 'answer', sdp: String(o.s) }); this.wait = null; }
   async answer(code) { const o = await unzip(code); if (o.t !== 'offer') throw new Error('code'); const c = this.peer(); c.ondatachannel = (e) => this.wire(e.channel, c); await c.setRemoteDescription({ type: 'offer', sdp: String(o.s) }); await c.setLocalDescription(await c.createAnswer()); return this.ready(c); }
   send(patch) { const s = JSON.stringify({ id: this.net.me, d: patch }); for (const ch of this.ch.values()) if (ch.readyState === 'open' && ch.bufferedAmount < 60000) ch.send(s); }
-  close() { this.send({}); for (const ch of this.ch.values()) try { ch.send(JSON.stringify({ id: this.net.me, bye: 1 })); } catch {} setTimeout(() => { for (const c of this.pc) c.close(); }, 200); }
+  close() { this.team?.close(); this.send({}); for (const ch of this.ch.values()) try { ch.send(JSON.stringify({ id: this.net.me, bye: 1 })); } catch {} setTimeout(() => { for (const c of this.pc) c.close(); }, 200); }
 }
 
 // ---------- wspólny stan ----------
