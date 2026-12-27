@@ -1,4 +1,5 @@
 // Interfejs swobodnej jazdy: minimapa, licznik driftu, zaproszenie na odcinek, mapa miasta i zapis wyników w tym samym zapisie gry.
+import { ZALECANE } from '../wyscig/zalecane.js';
 import { DRIFT, MEDALS, medalOf, runMedals } from './jazda.js';
 import { normMap } from './mapa.js';
 import { Board } from './plansza.js';
@@ -101,7 +102,7 @@ export class City {
   // lista miejsc z wynikami, wspólna dla menu i mapy; kliknięcie wiersza przenosi auto
   list() {
     const D = this.own(), RZ = this.R; if (!RZ) return ''; const row = (id, key, n, s, v, k) => `<button class="rowsel" data-city="${id}"><i class="cpin ${key === 'D' ? 'z' : ''}">${key}</i><span><b>${n}</b><small>${s}</small></span><span>${v}${this.medal(k)}</span></button>`;
-    const part = (far) => RZ.runs.map((r, i) => (!!r.way !== far ? '' : row(r.id, i + 1, r.n, `${r.note}, ${(r.len / 1000).toFixed(1).replace('.', ',')}\u00a0km${this.garageNote('runs', r.id, (v) => this.fmt(v))}`, D.runs[r.id] ? this.fmt(D.runs[r.id]) : '', D.runs[r.id] ? medalOf(runMedals(r), D.runs[r.id], true) : -1))).join(''); return `<h2>Odcinki w mieście</h2><div class="lst">${part(false)}</div><h2>Trasy za miastem</h2><div class="lst">${part(true)}</div><h2>Strefy driftu</h2><div class="lst">${RZ.zones.map((z) => row(z.id, 'D', z.n, `Złoto od ${nb(z.m[0])} pkt w jednym drifcie${this.garageNote('zones', z.id, nb)}`, D.zones[z.id] ? nb(D.zones[z.id]) + ' pkt' : '', D.zones[z.id] ? medalOf(z.m, D.zones[z.id]) : -1)).join('')}</div>`;
+    const part = (far) => RZ.runs.map((r, i) => (!!r.way !== far ? '' : row(r.id, i + 1, r.n, `${r.note}, ${(r.len / 1000).toFixed(1).replace('.', ',')}\u00a0km, zalecane ${ZALECANE[r.id]}\u00a0KM/t${this.garageNote('runs', r.id, (v) => this.fmt(v))}`, D.runs[r.id] ? this.fmt(D.runs[r.id]) : '', D.runs[r.id] ? medalOf(runMedals(r), D.runs[r.id], true) : -1))).join(''); return `<h2>Odcinki w mieście</h2><div class="lst">${part(false)}</div><h2>Trasy za miastem</h2><div class="lst">${part(true)}</div><h2>Strefy driftu</h2><div class="lst">${RZ.zones.map((z) => row(z.id, 'D', z.n, `Złoto od ${nb(z.m[0])} pkt w jednym drifcie${this.garageNote('zones', z.id, nb)}`, D.zones[z.id] ? nb(D.zones[z.id]) + ' pkt' : '', D.zones[z.id] ? medalOf(z.m, D.zones[z.id]) : -1)).join('')}</div>`;
   }
   map() {
     if (this.ui() !== 'race' || !this.on) return; const g = this.g; if (g.mode === 'race' || g.mode === 'count') { g.was = g.mode; g.mode = 'pause'; } if (g.mode !== 'pause') return;

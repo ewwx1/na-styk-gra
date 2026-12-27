@@ -46,6 +46,8 @@ export function openStore(db, S) {
 export const PAY = { base: 1500, medal: [3500, 2200, 1200], close: 100 };
 export const prize = (medal, closes, k = 1) => Math.round(((PAY.base + (PAY.medal[medal] || 0)) * k) / 100) * 100 + closes * PAY.close;
 
+// konie mechaniczne na tonę: tę liczbę menu porównuje z zalecaną dla trasy
+const perTon = (s) => Math.round((s.hp / s.m) * 1000);
 export class Shop {
   constructor(o) {
     Object.assign(this, o); this.tab = 'home'; this.wr = 13; this.tools = new Tools(this.snd); this.cache = new Map(); this.G = this.g.garage; this.held = -1; this.dep = this.kind = 'engine'; this.find = ''; this.only = 'all'; this.ord = 'cat'; this.draft = {}; this.ear = new Audition(this.snd); this.bench = new Bench(this); this.orders = new Orders(this); this.junk = new Junk(this); this.faults = new Faults(this); this.G.hurt = () => this.faults.dmg(); this.fee = SERVICE; this.pics = new Map(); this.G.take(this.wr);
@@ -63,7 +65,7 @@ export class Shop {
   set p(v) { const i = this.db.projects.findIndex((p) => p.id === this.S.car); this.db.projects[i] = normalize(v); this.keep(); }
   stat(p) { const { name, id, liv, paint, acc, wing, pods, num, rim, rimc, hoodv, swh, trim, out, free, ...k } = p, key = JSON.stringify(k); if (!this.cache.has(key)) { if (this.cache.size > 80) this.cache.clear(); this.cache.set(key, stats(p)); } return this.cache.get(key); }
   full(p) { return this.stat(noLim(p)).hp; } // moc bez limitu
-  brief(p) { const s = this.stat(p), l = lacks(p), u = loose(p); return l ? `Brakuje: ${l}` : u ? `Do dokręcenia: ${u}` : `${s.hp}\u00a0KM, ${s.m}\u00a0kg`; }
+  brief(p) { const s = this.stat(p), l = lacks(p), u = loose(p); return l ? `Brakuje: ${l}` : u ? `Do dokręcenia: ${u}` : `${s.hp}\u00a0KM, ${perTon(s)}\u00a0KM/t`; }
   // niekompletne albo niedokręcone auto nie wyjeżdża z garażu
   ready() { const l = lacks(this.p), u = loose(this.p); if (l || u) this.toast(l ? `Auto stoi: brakuje ${l}. Załóż w garażu, w dziale „${TABS.bench}”` : `Auto stoi, dokręć: ${u}. Zrobisz to w dziale „${TABS.bench}”`, 'bad', 3600); return !l && !u; }
   settle(a, b) { settle(this.db.inv, a, b); }
@@ -87,7 +89,7 @@ export class Shop {
   draw() {
     const p = this.p, s = this.stat(p); $('gname').textContent = p.name; $('gbase').textContent = BASES[p.base].name + ', ' + (has(p, 'engine') ? this.nm('engine', p.engine) : 'bez silnika'); $('gcash').textContent = this.S.free ? 'Części za darmo' : cash(this.db.money);
     const home = this.tab === 'home'; $('gtabs').hidden = home; $('gtabs').innerHTML = home ? '' : `<button data-g="${this.back || 'home'}"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg>${this.back ? TABS[this.back] : 'Garaż'}</button><h3>${TABS[this.tab]}</h3><button class="ask" data-a="guide">Poradnik</button>`;
-    const go = !p.out.length && !p.free.length; $('gstat').innerHTML = [[go ? s.hp : '–', 'KM'], [go ? s.nm : '–', 'Nm'], [nb(s.m - (has(p, 'engine') ? 0 : ENGINES[p.engine].mass)), 'kg'], [go && s.t100 ? pl(s.t100) : '–', 's do 100'], [Math.round(s.stop), 'm hamowania']].map(([v, n]) => `<span><b>${v}</b>${n}</span>`).join(''); this.orders.strip(p, s); $('gbody').innerHTML = this[{ home: 'homeTab', tune: 'tuneTab', look: 'lookTab', project: 'projectTab', bench: 'benchTab', store: 'storeTab', own: 'ownTab', jobs: 'jobsTab', junk: 'junkTab', mend: 'mendTab', fix: 'fixTab' }[this.tab] || 'partsTab'](p, s); if (this.tab === 'tune' || this.tab === 'own') this.curve(); this.bench.show(this.tab === 'bench' && !$('garage').hidden); this.tags(); if (SHOP.includes(this.tab)) this.head(); this.photos();
+    const go = !p.out.length && !p.free.length; $('gstat').innerHTML = [[go ? s.hp : '–', go ? `KM · ${perTon(s)}/t` : 'KM'], [go ? s.nm : '–', 'Nm'], [nb(s.m - (has(p, 'engine') ? 0 : ENGINES[p.engine].mass)), 'kg'], [go && s.t100 ? pl(s.t100) : '–', 's do 100'], [Math.round(s.stop), 'm hamowania']].map(([v, n]) => `<span><b>${v}</b>${n}</span>`).join(''); this.orders.strip(p, s); $('gbody').innerHTML = this[{ home: 'homeTab', tune: 'tuneTab', look: 'lookTab', project: 'projectTab', bench: 'benchTab', store: 'storeTab', own: 'ownTab', jobs: 'jobsTab', junk: 'junkTab', mend: 'mendTab', fix: 'fixTab' }[this.tab] || 'partsTab'](p, s); if (this.tab === 'tune' || this.tab === 'own') this.curve(); this.bench.show(this.tab === 'bench' && !$('garage').hidden); this.tags(); if (SHOP.includes(this.tab)) this.head(); this.photos();
   }
   homeTab(p) {
     const n = Object.values(this.db.inv).reduce((a, b) => a + b, 0), l = lacks(p), u = loose(p), val = { fix: this.faults.brief(p), jobs: this.orders.brief(), junk: this.junk.brief(), bench: l ? 'Brakuje: ' + l : u ? 'Do dokręcenia: ' + u : '', store: n ? `${n} ${n === 1 ? 'część' : n % 10 > 1 && n % 10 < 5 && (n < 10 || n > 20) ? 'części' : 'części'} na półkach` : 'Puste półki', tune: `${held(p, this.full(p)) ? `limit ${p.lim}\u00a0KM, ` : ''}${p.top}\u00a0km/h, masa ${share(buildSpec(p))}`, look: `${RIMS[p.rim]} felgi, ${TRIMS[p.trim].toLowerCase()} w kabinie`, project: `${BASES[p.base].name}, części zamontowane: ${mounted(p).length}` };

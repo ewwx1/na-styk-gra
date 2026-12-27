@@ -11,6 +11,7 @@ import { Walk } from './garaz/walk.js';
 import { Modes } from './wyscig/modes.js';
 import { ORDER } from './trasa/maps.js';
 import { about, medals, pays } from './wyscig/cup.js';
+import { ZALECANE } from './wyscig/zalecane.js';
 import { broken, worst } from './auto/damage.js';
 import { Progress } from './postepy.js';
 import { authors } from './autorzy.js';
@@ -49,7 +50,7 @@ const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>'
 const order = () => (db.jobs.act && S.car === carId(db.jobs.act) ? db.jobs.act : null), onTest = (m = g.mapId) => (order()?.map === m ? order() : null);
 function menu() {
   if (S.mode !== 'solo' && order()) { const o = db.jobs.act.own; S.car = db.projects.some((p) => p.id === o && !isClient(p)) ? o : db.projects.find((p) => !isClient(p)).id; keep(); if (ui === 'menu' && !g.loading && g.car) { g.setCar(proj()); g.wear(modes.before()); } }
-  $('maps').innerHTML = ORDER.map((id) => { const m = MAPS[id], b = bestOf(id, S.car), top = bestAny(id), ahead = top && (!b || top.t < b.t); return `<button data-m="${id}" aria-pressed="${S.map === id}"><svg viewBox="0 0 200 90" aria-hidden="true"><path d="${shapes[id].d}"/></svg><span><b>${m.name}</b><small>${m.place}</small></span><em><b>${b ? 'Rekord ' + fmt(b.t) : `ok. ${about(id)}\u00a0min`}</b>${pl(shapes[id].len / 1000, 1)}\u00a0km${ahead ? `, top ${fmt(top.t, 1)}` : ''}</em></button>`; }).join('');
+  $('maps').innerHTML = ORDER.map((id) => { const m = MAPS[id], b = bestOf(id, S.car), top = bestAny(id), ahead = top && (!b || top.t < b.t); return `<button data-m="${id}" aria-pressed="${S.map === id}"><svg viewBox="0 0 200 90" aria-hidden="true"><path d="${shapes[id].d}"/></svg><span><b>${m.name}</b><small>${m.place}</small><small>Zalecane ${ZALECANE[id]}\u00a0KM/t</small></span><em><b>${b ? 'Rekord ' + fmt(b.t) : `ok. ${about(id)}\u00a0min`}</b>${pl(shapes[id].len / 1000, 1)}\u00a0km${ahead ? `, top ${fmt(top.t, 1)}` : ''}</em></button>`; }).join('');
   $('cars').innerHTML = db.projects.filter((c) => S.mode === 'solo' || !isClient(c)).map((c) => { return `<button data-c="${c.id}" aria-pressed="${S.car === c.id}"><b>${esc(c.name)}</b><small>${shop.brief(c)}</small></button>`; }).join(''); $('cars').scrollLeft = $('cars').querySelector('[aria-pressed=true]')?.offsetLeft || 0; $('cash').textContent = S.free ? '' : cash(db.money);
   $('lvl').innerHTML = Object.entries(LEVELS).map(([k, l]) => `<button data-v="${k}" aria-pressed="${S.lvl === k}">${l.name}</button>`).join(''); modes.draw();
 }

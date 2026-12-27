@@ -42,20 +42,25 @@ ${F}
 export class Tracks {
   constructor(T, L, max = 2400) {
     this.T = T; this.max = max; this.i = 0; this.last = [null, null, null, null]; const g = new THREE.BufferGeometry();
-    this.p = new THREE.BufferAttribute(new Float32Array(max * 12), 3); this.al = new THREE.BufferAttribute(new Float32Array(max * 8), 2); const idx = new Uint32Array(max * 6); for (let i = 0; i < max; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
-    g.setAttribute('position', this.p); g.setAttribute('aA', this.al); g.setIndex(new THREE.BufferAttribute(idx, 1)); this.g = g;
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, uniforms: { uC: { value: new THREE.Vector3(...(T.winter ? [0.62, 0.64, 0.70] : [0.52, 0.48, 0.44])) }, uC2: { value: new THREE.Vector3(1.25, 1.2, 1.15) } },
-      vertexShader: 'attribute vec2 aA; varying vec2 a; varying float x; varying float d; void main(){ a=aA; int k=gl_VertexID%4; x=(k==0||k==3)?-1.:1.; vec4 p=modelViewMatrix*vec4(position,1.); d=-p.z; gl_Position=projectionMatrix*p; }',
-      fragmentShader: 'uniform vec3 uC,uC2; varying vec2 a; varying float x; varying float d; void main(){ float e=smoothstep(1.,.62,abs(x)); float t=.70+.30*smoothstep(-.3,.3,sin(x*11.)); gl_FragColor=vec4(mix(vec3(1.),mix(uC,uC2,a.y),a.x*e*t*smoothstep(120.,60.,d)),1.); }' });
+    this.p = new THREE.BufferAttribute(new Float32Array(max * 12), 3); this.al = new THREE.BufferAttribute(new Float32Array(max * 16), 4); const idx = new Uint32Array(max * 6); for (let i = 0; i < max; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+    g.setAttribute('position', this.p); g.setAttribute('aA', this.al);
+    // głębokość koleiny: w śniegu i piasku wyraźna, na szutrze ledwie zaznaczona
+    const soft = T.winter ? 1 : T.desert ? 0.8 : 0.4, sl = Math.hypot(L.sun[0], L.sun[2]) || 1; this.sx = L.sun[0] / sl; this.sz = L.sun[2] / sl; g.setIndex(new THREE.BufferAttribute(idx, 1)); this.g = g;
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, uniforms: { uC: { value: new THREE.Vector3(...(T.winter ? [0.62, 0.64, 0.70] : [0.52, 0.48, 0.44])) }, uC2: { value: new THREE.Vector3(1.25, 1.2, 1.15) }, uDeep: { value: soft } },
+      vertexShader: 'attribute vec4 aA; varying vec4 a; varying float x; varying float d; void main(){ a=aA; int k=gl_VertexID%4; x=(k==0||k==3)?-1.:1.; vec4 p=modelViewMatrix*vec4(position,1.); d=-p.z; gl_Position=projectionMatrix*p; }',
+      // Koleina udaje wgłębienie samym kolorem: ściana od strony słońca leży w cieniu, przeciwna łapie światło, po bokach wypchnięty brzeg,
+      // a na dnie odcisk bieżnika w jodełkę. Na lodzie (a.y) zostaje sama rysa.
+      fragmentShader: 'uniform vec3 uC,uC2; uniform float uDeep; varying vec4 a; varying float x; varying float d; void main(){ float ax=abs(x), e=smoothstep(.86,.58,ax), deep=uDeep*(1.-a.y), near=smoothstep(45.,15.,d); float t=.70+.30*smoothstep(-.3,.3,sin(x*11.)); float tread=smoothstep(-.25,.25,sin(a.z*48.+ax*5.)); t=mix(t,.62+.38*tread,deep*near*smoothstep(.62,.45,ax)); vec3 k=mix(vec3(1.),mix(uC,uC2,a.y),e*t); float wall=smoothstep(.34,.6,ax)*e; k*=1.-deep*wall*x*a.w*.75; float lip=smoothstep(.66,.8,ax)*smoothstep(1.,.86,ax); k*=1.+deep*lip*(.17-x*a.w*.12); gl_FragColor=vec4(mix(vec3(1.),k,a.x*smoothstep(120.,60.,d)),1.); }' });
     this.m = new THREE.Mesh(g, this.mat); this.m.frustumCulled = false; this.m.renderOrder = 2;
   }
-  put(w, x, z, rx, rz, a, ice, hw = 0.115) {
-    const l = this.last[w], y = this.T.heightAt(x, z) + 0.028, q = { x, y, z, rx, rz, a };
+  put(w, x, z, rx, rz, a, ice, hw = 0.15) {
+    const l = this.last[w], y = this.T.heightAt(x, z) + 0.028, q = { x, y, z, rx, rz, a, u: 0 };
     if (!l) { this.last[w] = q; return; }
     const d = Math.hypot(x - l.x, z - l.z); if (d < 0.38) return; if (d > 3) { this.last[w] = q; return; }
+    const u1 = l.u + d, sd = rx * this.sx + rz * this.sz; q.u = u1 % 100;
     const i = this.i, P = this.p.array, A = this.al.array, h = hw; this.i = (i + 1) % this.max;
-    P.set([l.x - l.rx * h, l.y, l.z - l.rz * h, l.x + l.rx * h, l.y, l.z + l.rz * h, x + rx * h, y, z + rz * h, x - rx * h, y, z - rz * h], i * 12); A.set([l.a, ice, l.a, ice, a, ice, a, ice], i * 8);
-    this.p.addUpdateRange(i * 12, 12); this.al.addUpdateRange(i * 8, 8); this.p.needsUpdate = this.al.needsUpdate = true; this.last[w] = q;
+    P.set([l.x - l.rx * h, l.y, l.z - l.rz * h, l.x + l.rx * h, l.y, l.z + l.rz * h, x + rx * h, y, z + rz * h, x - rx * h, y, z - rz * h], i * 12); A.set([l.a, ice, l.u, sd, l.a, ice, l.u, sd, a, ice, u1, sd, a, ice, u1, sd], i * 16);
+    this.p.addUpdateRange(i * 12, 12); this.al.addUpdateRange(i * 16, 16); this.p.needsUpdate = this.al.needsUpdate = true; this.last[w] = q;
   }
   lift(w) { this.last[w] = null; }
   flush() { this.p.clearUpdateRanges(); this.al.clearUpdateRanges(); }

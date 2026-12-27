@@ -9,6 +9,9 @@ import { makeCar, placeCar, stepCar, STEP } from '../auto/physics.js';
 import { makeRace, stepRace, resetCar, total, overboost, thrill, ADR } from '../wyscig/race.js';
 import { Show } from '../trasa/show.js';
 import { makeBot } from '../wyscig/bot.js';
+import { Mirror } from './odbicie.js';
+import { packNormals } from './pakuj.js';
+import { Occlusion } from './zaslony.js';
 import { DAY, LAMP, lookOf, makeSky, makeEnvScene, installFog, loadTextures } from '../trasa/look.js';
 import { Doba, now as hour } from '../miasto/doba.js';
 import { Shade } from '../miasto/cien.js';
@@ -62,7 +65,7 @@ export class Engine {
     this.sky = makeSky(L, tex); this.back = new THREE.Group(); this.back.add(this.sky); S.add(this.back);
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 1); sun.color.setRGB(...L.sunRGB); sun.castShadow = true; sun.shadow.mapSize.set(this.q.shadow, this.q.shadow); const c = sun.shadow.camera, E = this.box = 52; c.left = -E; c.right = E; c.top = E; c.bottom = -E; this.sunAt = plan ? 330 : 150; c.near = 1; c.far = plan ? 640 : 300; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.2; S.add(sun, sun.target);
     const pm = new THREE.PMREMGenerator(this.r), es = makeEnvScene(L, tex, map.season); this.env = pm.fromScene(es, 0.0, 0.1, 10); S.environment = this.env.texture; S.environmentIntensity = 1.15; pm.dispose(); es.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
-    const field = this.field = plan ? cityField(T) : roadField(T); this.uniforms.uMin = { value: field.userData.min }; this.uniforms.uSize = { value: field.userData.size }; this.uniforms.uWake = { value: 0 }; progress(0.5); await tick();
+    const field = this.field = plan ? cityField(T) : roadField(T); this.uniforms.uMin = { value: field.userData.min }; this.uniforms.uSize = { value: field.userData.size }; this.uniforms.uWake = { value: 0 }; this.mirror?.dispose(); this.mirror = plan ? null : new Mirror(this.uniforms); if (plan) delete this.uniforms.uRefl; progress(0.5); await tick();
     this.forest = new Forest(this.r, T, L, lists, tex, this.uniforms); this.uniforms.uFarSh = { value: this.forest.bakeShadow(this.r, field, Math.min(4096, this.r.capabilities.maxTextureSize), !!plan) }; if (plan) this.shade = new Shade(this.r, this.forest, bakeCity(this.r, this.forest.rtS, T, plan.shapes, field, L, true), this.uniforms, L); S.add(this.forest.group); progress(0.6); await tick();
     const soil = plan && groundMaterial(L, field, this.uniforms, tex); S.add(this.terrain = await run(plan ? buildGround(T, soil, lists) : buildTerrain(T, L, lists, field, this.uniforms, tex), 0.6, 0.28)); if (T.desert) this.terrain.add(horizon(T, this.terrain.userData.mat));
     this.grass = new Grass(T, L, tex, this.uniforms, field); S.add(this.grass.mesh); this.stones = new Stones(T, L, tex, this.uniforms, field); S.add(this.stones.mesh); progress(0.92); await tick();
@@ -71,15 +74,15 @@ export class Engine {
     this.show = new Show(T, L, this.props.people, this.dust, this.uniforms); S.add(this.show.birds);
     this.dcol = { dust: this.lin(L.dust), spray: this.lin('#9aa4a8'), smoke: this.lin('#cfd2d4'), dirt: this.lin(T.winter ? '#cfd8e8' : T.desert ? '#c79a66' : '#8f7a5a'), clod: this.lin(T.winter ? '#f4f7fd' : T.desert ? '#9a6f45' : '#5a4a34'), water: this.lin('#c8d2d2') };
     if (this.doba) S.traverse((o) => { const u = o.material?.isShaderMaterial && o.material.uniforms; if (u) { u.uDay ||= { value: DAY }; u.uLamp ||= { value: LAMP }; } });
-    if (!this.post) this.post = new Post(this.r, L); this.post.look(L); this.post.setMist(T, L);
+    if (!this.post) this.post = new Post(this.r, L); this.post.look(L); this.post.setMist(T, L); this.post.after = null;
     this.mapId = mapId; this.setCar(this.build || 'w201'); this.quality(this.step0, this.dyn);
-    progress(0.98); await tick(); this.r.compile(S, this.cam); this.loading = false; progress(1);
+    progress(0.98); await tick(); this.occ?.dispose(); this.occ = plan ? new Occlusion(this.r, [...this.houses.children, ...this.fronts.children]) : null; this.packed = packNormals([this.terrain, this.forest.group, this.props.group, this.houses, this.fronts, this.grass.mesh, this.stones.mesh]); this.r.compile(S, this.cam); if (this.occ) this.post.after = (cam, jump, taa) => (jump || !taa ? this.occ.reset() : this.occ.test(cam)); this.loading = false; progress(1);
   }
   // światła auta: jeden reflektor bez cieni, więc kosztuje mało
   headlights() { const l = this.beam = new THREE.SpotLight(0xffe9c8, this.T.winter ? 2600 : 5200, 130, 0.60, 0.8, 1.75), f = this.fill = new THREE.PointLight(0xffe2b8, 9, 14, 2); this.scene.add(l, l.target, f); }
   lin(h) { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }
   unload() {
-    if (!this.scene) return; dropLight(); this.shade?.dispose(); this.shade = this.doba = null; const seen = new Set(); this.rivals.clear(); this.dropCar(); this.ghostMesh?.dispose(); this.ghostMat?.dispose();
+    if (!this.scene) return; this.occ?.dispose(); this.occ = null; if (this.post) this.post.after = null; dropLight(); this.shade?.dispose(); this.shade = this.doba = null; const seen = new Set(); this.rivals.clear(); this.dropCar(); this.ghostMesh?.dispose(); this.ghostMat?.dispose();
     this.scene.traverse((o) => { if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); } if (o.isInstancedMesh) o.dispose(); const m = o.material; if (m && !seen.has(m)) { seen.add(m); for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) m[k]?.dispose(); m.dispose(); } });
     this.field.dispose(); this.env.dispose(); this.sun.dispose(); this.forest.dispose(); { const t = this.tex; for (const k of [t.albedo, t.normal, t.sky, t.leaf, ...Object.values(t.bark).flatMap((b) => [b.c, b.n])]) k.dispose(); } this.beam?.dispose(); this.fill?.dispose(); this.beam = this.fill = null; flushCars(); this.scene = null; this.car = null; this.ghostMesh = null; this.mesh = null;
   }
@@ -257,8 +260,13 @@ export class Engine {
   burst(C) { if (!C.hitAt || C.hitNew < 0.1) return; const [x, y, z] = C.hitAt; for (let i = 0; i < 10 + C.hitNew * 24; i++) this.dust.add(x, y + Math.random() * 0.4, z, (Math.random() - 0.5) * 9 + C.v[0] * 0.3, 1 + Math.random() * 4, (Math.random() - 0.5) * 9 + C.v[2] * 0.3, 0.03 + Math.random() * 0.05, 0, 0.9, 1, i % 3 ? this.dcol.clod : this.lin(this.paint.body), 1, 9.8); }
 
   draw(dt) {
-    const sp = this.car.speed, u = this.post.mat.uniforms, b = this.beam; if (b) { const e = b.target.position, k = 0.22; u.uLamp.value.set(lerp(b.position.x, e.x, k), lerp(b.position.y, e.y, k), lerp(b.position.z, e.z, k), 0.22); } else if (this.doba) u.uLamp.value.set(DAY[32] + DAY[36] * 7, DAY[33] + 0.3, DAY[34] + DAY[38] * 7, 0.15 * DAY[31]); else u.uLamp.value.w = 0; this.post.blur = this.q.blur * (this.mode === 'menu' ? 0 : 0.42); u.uHit.value = this.shake > 0.3 ? (this.shake - 0.3) * 0.7 : 0;
-    u.uMn.value = this.post.nMist; this.r.info.reset(); this.shoot(this.scene, this.cam, dt, this.mesh.chassis.matrixWorld); this.tracks.flush(); this.pace(dt);
+    const sp = this.car.speed, u = this.post.mat.uniforms, b = this.beam; if (b) { const e = b.target.position, k = 0.22; u.uLamp.value.set(lerp(b.position.x, e.x, k), lerp(b.position.y, e.y, k), lerp(b.position.z, e.z, k), 0.22); } else if (this.doba) u.uLamp.value.set(DAY[32] + DAY[36] * 7, DAY[33] + 0.3, DAY[34] + DAY[38] * 7, 0.15 * DAY[31]); else u.uLamp.value.w = 0; this.post.blur = this.q.blur * (this.mode === 'menu' ? 0 : 0.42); const L = this.L, air = L.rain ? 0.055 : this.T.winter ? 0.045 : 0.022; u.uBk.value = b ? air : 0; if (b) { u.uBp.value.copy(b.position); u.uBd.value.copy(b.target.position).sub(b.position).normalize(); } u.uHit.value = this.shake > 0.3 ? (this.shake - 0.3) * 0.7 : 0;
+    u.uMn.value = this.post.nMist; this.r.info.reset(); this.reflect(); this.shoot(this.scene, this.cam, dt, this.mesh.chassis.matrixWorld); this.tracks.flush(); this.pace(dt);
+  }
+  // odbicie w lodzie i wodzie: poza menu i tylko na trzech najwyższych poziomach grafiki
+  reflect() {
+    const M = this.mirror; if (!M) return; if (this.mode === 'menu' || this.step0 > 2 || !this.sun.shadow.map) { this.uniforms.uReflK.value = 0; return; }
+    const v = this.r.getDrawingBufferSize((this._ds ||= new THREE.Vector2())); M.render(this.r, this.scene, this.cam, this.T, this.car.s, [this.back, this.forest.group, this.mesh.root, ...this.rivals.all.map((r) => r.M.root)], v.x, v.y);
   }
   // Najpierw spada gęstość obrazu, a trawa, cienie i światło zostają. Reaguje dopiero po dwóch wolnych pomiarach z rzędu, bo pojedyncze
   // przycięcie robi też sama przeglądarka. Skacze od razu do wartości, która powinna wystarczyć, żeby nie zmieniać rozmiaru obrazu co chwilę.

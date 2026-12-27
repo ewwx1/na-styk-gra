@@ -34,7 +34,7 @@ export function terrainMaterial(T, L, field, uniforms, tex) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       precision highp sampler2DArray;
       uniform sampler2D uField,uN,uFarSh; uniform vec3 uCarP; uniform vec2 uCarD; uniform sampler2DArray uAlb,uNrm; uniform vec2 uMin,uSize; varying vec3 vW; varying vec2 vInfo; varying vec3 vWN;
-      uniform float uShN; float farSh=1.; float gRough=.95; vec3 gN; float gAO=1.;
+      uniform float uShN; float farSh=1.; float gRough=.95; vec3 gN; float gAO=1.; float gIce=0.; uniform sampler2D uRefl; uniform mat4 uReflM; uniform float uReflK;
       // warstwa materiału: dwie skale i obrót łamią powtarzalność kafla
       void lay(float i,vec2 P,float tile,vec2 dx,vec2 dy,float br,out vec3 c,out vec3 n){
         vec2 u=P/tile; vec3 a=vec3(u,i); vec2 du=dx/tile,dv=dy/tile; c=textureGrad(uAlb,a,du,dv).rgb; n=textureGrad(uNrm,a,du,dv).rgb;
@@ -57,7 +57,7 @@ export function terrainMaterial(T, L, field, uniforms, tex) {
         if(steep>.24&&road<1.){ vec3 ck,nk; lay(3.,vec2(P.x+P.y*.4,vW.y*1.6+P.y*.3),4.,dx,dy,.3,ck,nk); float k=smoothstep(.36,.52,steep+(n2.r-.5)*.24); c=mix(c,ck*.8,k); n=mix(n,nk,k); }
         c=mix(c,cr,road); n=mix(n,nr,road); gRough=mix(gRough,mix(.80,.34,rut*.75),road);
         float ice=smoothstep(.25,.75,vInfo.y);
-        if(ice>0.){ vec3 ci,ni; vec3 c2i,n2i; lay(2.,P,9.,dx,dy,.0,ci,ni); lay(2.,P.yx+7.,27.,dx,dy,.0,c2i,n2i); ci=mix(vec3(.105,.20,.235),mix(ci,c2i,.55),.62)*mix(.75,1.2,n2.r*.5+n1.g*.5); ni=mix(ni,n2i,.5); float sn=smoothstep(.55,.70,n1.g+(n2.r-.5)*.5+smoothstep(5.,10.,ad-hw)*.35); ci=mix(ci,vec3(.55,.66,.73),rut*road*.30); float w=ice*(1.-sn); c=mix(c,ci,w); n.xy=mix(n.xy,ni.xy*.35,w); gRough=mix(gRough,.10+.25*rut*road+.12*n3.g,w); }
+        if(ice>0.){ vec3 ci,ni; vec3 c2i,n2i; lay(2.,P,9.,dx,dy,.0,ci,ni); lay(2.,P.yx+7.,27.,dx,dy,.0,c2i,n2i); ci=mix(vec3(.105,.20,.235),mix(ci,c2i,.55),.62)*mix(.75,1.2,n2.r*.5+n1.g*.5); ni=mix(ni,n2i,.5); float sn=smoothstep(.55,.70,n1.g+(n2.r-.5)*.5+smoothstep(5.,10.,ad-hw)*.35); ci=mix(ci,vec3(.55,.66,.73),rut*road*.30); float w=ice*(1.-sn); c=mix(c,ci,w); gIce=w; n.xy=mix(n.xy,ni.xy*.35,w); gRough=mix(gRough,.10+.25*rut*road+.12*n3.g,w); }
         ` : T.desert ? desertGround(T.map.land === 'kanion') : `
         float mid=(1.-smoothstep(.15,.6,ad+(n3.r-.5)*.6))*(1.-smoothstep(2.95,3.45,hw)); cr=vec3(0.); nr=vec3(0.,0.,1.); if(e<3.95) lay(0.,P,2.3,dx,dy,br,cr,nr); road=1.-smoothstep(-.25,.30,e+(nr.z-.5)*.7); float gnd=1.-road*(1.-mid*.8); // warstwa zakryta w całości nie jest próbkowana
         float moss=smoothstep(.36,.66,vInfo.x*.9+(n2.r-.5)*.7+(n1.g-.5)*.4); vec3 cl,nl,cg,ng; c=vec3(0.); n=vec3(0.);
@@ -81,7 +81,14 @@ export function terrainMaterial(T, L, field, uniforms, tex) {
       `)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')
       .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);')
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=gAO; reflectedLight.indirectSpecular*=gAO*.8;');
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=gAO; reflectedLight.indirectSpecular*=gAO*.8;')
+      // tafla lodu odbija las, niebo i auto; im płaściej się patrzy, tym mocniej
+      .replace('#include <fog_fragment>', `#include <fog_fragment>
+      if(gIce>0.&&uReflK>0.){ vec4 q=uReflM*vec4(vW,1.); float F=.04+.96*pow(1.-max(0.,dot(gN,normalize(cameraPosition-vW))),5.); gl_FragColor.rgb=mix(gl_FragColor.rgb,texture2D(uRefl,q.xy/q.w+gN.xz*.025).rgb,gIce*uReflK*clamp(F*2.+.08,0.,.62)); }`);
+    // śnieg nie jest ścianą: światło wchodzi w niego i wychodzi obok, więc cień na zaspie jest błękitny, a pod słońce brzeg świeci
+    if (W) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      { vec3 sv=normalize((viewMatrix*vec4(${L.sun.map((v) => v.toFixed(3))},0.)).xyz); float nl=dot(normal,sv), wrap=max(0.,(nl+.7)/1.7)-max(0.,nl), back=pow(max(0.,dot(-normalize(vViewPosition),sv)),6.);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.42,.66,1.0)*vec3(${L.sunRGB.map((v) => v.toFixed(3))})*(wrap*.16+back*.07)*farSh*gAO*(1.-gIce); }`);
   };
   return m;
 }

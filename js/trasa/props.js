@@ -143,9 +143,10 @@ export function buildProps(T, L, world, uniforms, tex) {
 // Woda: przejrzysta tafla, a pod nią siatka światła (caustics) rzucona na dno wzdłuż załamanego promienia.
 // Wynik jest z góry pomnożony przez krycie, dzięki czemu światło dna dodaje się do gruntu, zamiast go zasłaniać.
 export function waterMat(L, uniforms, tex) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: uniforms.uT, uSky: { value: tex.sky }, uCarP: uniforms.uCarP, uCarD: uniforms.uCarD, uFarSh: uniforms.uFarSh, uMin: uniforms.uMin, uSize: uniforms.uSize, uWake: uniforms.uWake },
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: uniforms.uT, uSky: { value: tex.sky }, uCarP: uniforms.uCarP, uCarD: uniforms.uCarD, uFarSh: uniforms.uFarSh, uMin: uniforms.uMin, uSize: uniforms.uSize, uWake: uniforms.uWake, ...(uniforms.uRefl && { uRefl: uniforms.uRefl, uReflM: uniforms.uReflM, uReflK: uniforms.uReflK }) },
     vertexShader: 'attribute float aD; varying float d; varying vec3 w; varying vec3 vFogP; void main(){ d=aD; vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; vec4 m=viewMatrix*p; vFogP=m.xyz; gl_Position=projectionMatrix*m; }',
     fragmentShader: `#define USE_FOG
+      ${uniforms.uRefl ? 'uniform sampler2D uRefl; uniform mat4 uReflM; uniform float uReflK;' : ''}
       uniform float uT,uWake; uniform vec3 uCarP; uniform vec2 uCarD,uMin,uSize; uniform sampler2D uFarSh; varying vec3 w; varying float d; ${skyFn(L)}
 ${THREE.ShaderChunk.fog_pars_fragment}
       vec2 h2(vec2 p){ p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))); return fract(sin(p)*43758.5453); }
@@ -155,6 +156,7 @@ ${THREE.ShaderChunk.fog_pars_fragment}
         // kręgi i ślad za autem
         { vec2 r=p-uCarP.xy; float l=length(r)+.01,back=max(0.,-dot(r,uCarD)); float k=uWake*exp(-max(0.,l-1.6)*.17)*smoothstep(.9,2.2,l); g+=r/l*cos(l*4.6-uT*9.)*k*3.2; float side=abs(dot(r,vec2(uCarD.y,-uCarD.x))); g+=r/l*sin(side*7.-back*2.)*uWake*exp(-abs(side-.45-back*.32)*2.2)*step(.01,back)*exp(-back*.14)*2.6; }
         float dist=length(vFogP); vec3 n=normalize(vec3(g.x*.035,1.,g.y*.035)); vec3 v=normalize(cameraPosition-w); float F=.02+.98*pow(1.-max(0.,dot(n,v)),5.); vec3 r=reflect(-v,n); r.y=abs(r.y); vec3 S=${lv(L, 'sun')}; float tree=smoothstep(.62,.18,r.y+g.x*.01); vec3 sk=skyRad(r); sk/=1.+dot(sk,vec3(.333))*.45; vec3 rf=mix(sk,vec3(.045,.065,.03)*${L.live ? 'uDay[7].rgb' : L.night ? '.12' : L.rain ? '.6' : '1.'},tree*.88); rf+=${lv(L, 'sunRGB')}*pow(max(0.,dot(r,S)),900.)*14.;
+        ${uniforms.uRefl ? '{ vec4 q=uReflM*vec4(w,1.); if(uReflK>0.&&q.w>0.) rf=mix(rf,texture2D(uRefl,q.xy/q.w+n.xz*.5).rgb+rf*.12,uReflK); }' : ''}
         vec3 rr=refract(-v,n,.75); vec2 bed=p+rr.xz/max(.25,-rr.y)*d; float deep=clamp(d*2.2,0.,1.); vec2 wb=bed+g*.045; float t=uT*1.25;
         float c1=net(wb*1.15,t),c2=net(wb*1.9+4.7,-t*.8+1.),ca=c1*.75+c1*c2*1.5+c2*.25; ca*=smoothstep(.02,.12,d)*mix(1.,.45,deep)*smoothstep(75.,30.,dist);
         float lit=mix(.22,1.,texture2D(uFarSh,(p-uMin)/uSize).r); vec3 light=(${lv(L, 'sunRGB')}*.15+${lv(L, 'ambTop')}*${L.rain ? '.55' : '.2'})*lit; ${L.night ? '{ vec2 q=p-uCarP.xy; float fw=dot(q,uCarD); light+=vec3(1.5,1.2,.8)*smoothstep(.5,4.,fw)*exp(-fw*.07)*smoothstep(1.,.35,abs(dot(q,vec2(uCarD.y,-uCarD.x)))/(1.+fw*.55)); }' : ''}

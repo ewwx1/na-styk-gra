@@ -41,8 +41,8 @@ export class Post {
           // próbka z tej klatki waży tyle, ile jej blisko do piksela ekranu; gdy historia nie pasuje do kadru, waży równo, bo inaczej zostaje kratka
           a*=mix(.25+1.5*exp(-2.4*dot(f,f)),1.,max(fa,cl)); a=clamp(a+.22*fa+.08*cl,.02,1.); o=mix(h,acc,a); own=mix(hA,own,max(a,.2)); }
         gl_FragColor=vec4(max(rg(o),vec3(0.)),own); }`);
-    this.mat = sh({ tC: V(null), tD: V(null), tA: V(null), tB: V(null), tR: V(null), uInv: M4(), uPrev: M4(), uBlur: V(1), toneMappingExposure: V(L.exposure), uSat: V(L.sat), uHit: V(0), uAsp: V(1), uFade: V(0), uTint: V(new THREE.Vector3(...L.tint)), uAO: V(1), uBl: V(1), uRay: V(0), uSunC: V(new THREE.Vector3()), uPx: V(new THREE.Vector2()), uT: V(0), uAA: V(1), uUp: V(0), uTA: V(0), uJ: V(new THREE.Vector2()), uN: V(getNoise()), uMi: V(Array.from({ length: 6 }, () => new THREE.Vector4())), uMn: V(0), uMk: V(0), uMc: V(new THREE.Vector3()), uMs: V(new THREE.Vector3()), uSun: V(new THREE.Vector3()), uEye: V(new THREE.Vector3()), uTime: V(0), uLamp: V(new THREE.Vector4()) }, `
-      uniform sampler2D tC,tD,tA,tB,tR; uniform mat4 uInv,uPrev; uniform float uBlur,uSat,uHit,uAsp,uFade,uAO,uBl,uRay,uT,uAA; uniform vec3 uTint,uSunC; uniform vec2 uPx; varying vec2 v; uniform float uUp,uTA; uniform vec2 uJ; uniform sampler2D uN; uniform vec4 uMi[6],uLamp; uniform float uMn,uMk,uTime; uniform vec3 uMc,uMs,uSun,uEye;
+    this.mat = sh({ tC: V(null), tD: V(null), tA: V(null), tB: V(null), tR: V(null), uInv: M4(), uPrev: M4(), uBlur: V(1), toneMappingExposure: V(L.exposure), uSat: V(L.sat), uHit: V(0), uAsp: V(1), uFade: V(0), uTint: V(new THREE.Vector3(...L.tint)), uAO: V(1), uBl: V(1), uRay: V(0), uSunC: V(new THREE.Vector3()), uPx: V(new THREE.Vector2()), uT: V(0), uAA: V(1), uUp: V(0), uTA: V(0), uJ: V(new THREE.Vector2()), uN: V(getNoise()), uMi: V(Array.from({ length: 6 }, () => new THREE.Vector4())), uMn: V(0), uMk: V(0), uMc: V(new THREE.Vector3()), uMs: V(new THREE.Vector3()), uSun: V(new THREE.Vector3()), uEye: V(new THREE.Vector3()), uTime: V(0), uLamp: V(new THREE.Vector4()), uBp: V(new THREE.Vector3()), uBd: V(new THREE.Vector3(0, 0, 1)), uBk: V(0) }, `
+      uniform sampler2D tC,tD,tA,tB,tR; uniform mat4 uInv,uPrev; uniform float uBlur,uSat,uHit,uAsp,uFade,uAO,uBl,uRay,uT,uAA; uniform vec3 uTint,uSunC; uniform vec2 uPx; varying vec2 v; uniform float uUp,uTA; uniform vec2 uJ; uniform sampler2D uN; uniform vec4 uMi[6],uLamp; uniform float uMn,uMk,uTime; uniform vec3 uMc,uMs,uSun,uEye,uBp,uBd; uniform float uBk;
       ${THREE.ShaderChunk.tonemapping_pars_fragment.replace(/#ifndef saturate[\s\S]*?#endif/, '#define saturate( a ) clamp( a, 0.0, 1.0 )')}
       // miejscowa mgła: spłaszczone kule, całkowane dokładnie wzdłuż promienia, więc nie ma warstw ani ziarna
       vec3 mist(vec3 c,float z){ vec4 q=uInv*vec4(v*2.-1.,z*2.-1.,1.); vec3 P=q.xyz/q.w-uEye; float D=z>=.99999?400.:length(P); vec3 rd=normalize(P); float s=0.;
@@ -51,6 +51,11 @@ export class Post {
           float i1=-(k*t1+b*t1*t1+t1*t1*t1/3.),i2=-(k*t2+b*t2*t2+t2*t2*t2/3.); vec3 w=uEye+rd*((t1+min(t2,t1+30.*L))*.5/L); float n=textureLod(uN,w.xz*.013+vec2(uTime*.006,w.y*.03),1.).r*.65+textureLod(uN,w.xz*.047-vec2(uTime*.011,0.),1.).g*.35; s+=max(0.,i2-i1)/L*mix(.45,1.3,smoothstep(.25,.75,n)); }
         if(s<=0.) return c; float a=min(.86,1.-exp(-s*uMk)); vec3 f=mix(uMc,uMs,pow(max(0.,dot(rd,uSun)),6.)*.7);
         if(uLamp.w>0.){ vec3 e=uLamp.xyz-uEye; float t=clamp(dot(e,rd),0.,D); e-=rd*t; f+=vec3(1.,.82,.55)*uLamp.w/(1.+dot(e,e)*.05); } return mix(c,f,a); }
+      // snop reflektorów w powietrzu: osiem próbek wzdłuż promienia w stożku lampy, przesuniętych szumem, a resztę wygładza składanie klatek
+      vec3 beam(vec3 c,float z){ vec4 q=uInv*vec4(v*2.-1.,z*2.-1.,1.); vec3 P=q.xyz/q.w-uEye; float D=length(P); vec3 rd=P/D; float far=min(z>=.99999?48.:D,48.), st=far/8.;
+        float t=st*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uTime*7.), s=0.;
+        for(int i=0;i<8;i++){ vec3 r=uEye+rd*t-uBp; float l=length(r)+.001, k=smoothstep(.86,.975,dot(r,uBd)/l); s+=k*st/(6.+l*l*.12); t+=st; }
+        float n=textureLod(uN,(uEye+rd*min(far,14.)).xz*.09+uTime*.21,1.).r; return c+vec3(1.,.86,.62)*s*uBk*(.6+.8*n); }
       float lm(vec3 c){ return dot(c/(1.+c),vec3(.3,.6,.1)); }
       // Catmull-Rom w pięciu próbkach: obraz z niższej rozdzielczości nie rozlewa się jak przy zwykłym rozciąganiu
       vec3 cub(vec2 u){ vec2 s=1./uPx,p=u*s,b=floor(p-.5)+.5,f=p-b; vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2; vec2 a=(b-1.)*uPx,m=(b+w2/w)*uPx,z=(b+2.)*uPx;
@@ -70,6 +75,7 @@ export class Post {
           if(l>.0008){ float dz=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5; float tw=1.; c=min(c,vec3(12.)); for(int i=1;i<10;i++){ vec2 q=v-vel*((float(i)+dz)/9.-.5); vec4 s=tx(q); float k=step(.35,s.a); c+=min(s.rgb,vec3(12.))*k; tw+=k; } c/=tw; } }
         if(uAO>.5) c*=mix(1.,texture2D(tA,v).r,.85*step(z,.99999));
         if(uMn>.5) c=mist(c,z);
+        if(uBk>0.) c=beam(c,z);
         if(uBl>.5) c+=texture2D(tB,v).rgb*.055; c+=texture2D(tR,v).rgb*uRay*uSunC;
         c=AgXToneMapping(c*uTint*2.0); 
         c=c*c*(3.-2.*c)*.38+c*.62; float g=dot(c,vec3(.2126,.7152,.0722)); c=max(vec3(0.),mix(vec3(g),c,uSat*1.16)); c=pow(c,vec3(1.05));
@@ -105,7 +111,7 @@ export class Post {
     u.uEye.value.setFromMatrixPosition(cam.matrixWorld); u.uTime.value += dt; r.setRenderTarget(this.rt); r.clear();
     const w = this.rt.width, h = this.rt.height, pe = cam.projectionMatrix.elements, T = this.taa ? this.mTA.uniforms : null, e8 = pe[8], e9 = pe[9];
     if (T) { const n = this.jn = ((this.jn | 0) % 32) + 1; T.uJ.value.set(halton(n, 2) - 0.5, halton(n, 3) - 0.5); pe[8] -= T.uJ.value.x * 2 / w; pe[9] -= T.uJ.value.y * 2 / h; u.uJ.value.set(T.uJ.value.x / w, T.uJ.value.y / h); } else u.uJ.value.set(0, 0);
-    r.render(scene, cam); pe[8] = e8; pe[9] = e9; u.uAO.value = this.ao && !T ? 1 : 0; u.uBl.value = this.bloom ? 1 : 0;
+    r.render(scene, cam); this.after?.(cam, this.first, T); pe[8] = e8; pe[9] = e9; u.uAO.value = this.ao && !T ? 1 : 0; u.uBl.value = this.bloom ? 1 : 0;
     if (this.ao) { const a = this.mAO.uniforms; a.tD.value = this.rt.depthTexture; a.uP.value.copy(cam.projectionMatrix); a.uI.value.copy(cam.projectionMatrixInverse); a.uR.value.set(w >> 1, h >> 1); this.pass(this.mAO, this.a1); const b = this.mAOb.uniforms; b.t.value = this.a1.texture; b.e.value.set(2 / w, 0); this.pass(this.mAOb, this.a2); b.t.value = this.a2.texture; b.e.value.set(0, 2 / h); this.pass(this.mAOb, this.a1); u.tA.value = this.a1.texture; }
     if (this.bloom) { let src = this.rt; const d = this.mDown.uniforms; this.mips.forEach((m, i) => { d.t.value = src.texture; d.e.value.set(0.5 / src.width, 0.5 / src.height); d.k.value = i ? 0 : 1; this.pass(this.mDown, m); src = m; }); const q = this.mUp.uniforms; for (let i = this.mips.length - 1; i > 0; i--) { const m = this.mips[i]; q.t.value = m.texture; q.e.value.set(1 / m.width, 1 / m.height); this.pass(this.mUp, this.mips[i - 1]); } u.tB.value = this.mips[0].texture; }
     // promienie, gdy słońce jest przed kamerą
