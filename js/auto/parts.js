@@ -45,7 +45,7 @@ export const ENGINES = {
   r4m: { name: 'R4 1.3 z motocykla', cyl: 4, nm: 138, nt: 7000, kw: 127, np: 9500, red: 10800, idle: 1200, mass: 84, cost: 5200, snd: 'r4', cov: 'alu', note: 'Waży jak pasażer, kręci się prawie do 11 tysięcy' },
   r4t: { name: 'R4 2.0 8V', cyl: 4, nm: 202, nt: 3500, kw: 95, np: 5400, red: 6500, idle: 900, mass: 152, cost: 4200, snd: 'delta', cov: 'red', note: 'Blok legendy rajdów, z turbo ciągnie od dołu' },
   r4: { name: 'R4 2.3 16V', cyl: 4, nm: 235, nt: 4500, kw: 136, np: 6200, red: 7200, idle: 950, mass: 150, cost: 4500, snd: 'r4', cov: 'dark', note: 'Lekki, lubi wysokie obroty' },
-  w2: { name: 'Wankel 1.3, dwa wirniki', cyl: 4, lay: 'w', nm: 205, nt: 5600, kw: 162, np: 8100, red: 9000, idle: 1000, mass: 118, cost: 7400, snd: 'w2', cov: 'alu', note: 'Bez tłoków, mały i lekki, moc dopiero na górze' },
+  w2: { name: 'Wankel 1.3 13B, dwa wirniki', cyl: 4, lay: 'w', nm: 205, nt: 5600, kw: 162, np: 8100, red: 9000, idle: 1000, mass: 118, cost: 7400, snd: 'w2', cov: 'alu', note: 'Rotary bez tłoków, mały i lekki, moc dopiero na górze' },
   r5: { name: 'R5 2.1 10V', cyl: 5, nm: 185, nt: 4200, kw: 100, np: 5700, red: 6800, idle: 900, mass: 155, cost: 3800, snd: 'r5', cov: 'alu', note: 'Słaby bez turbo, z turbo ciągnie od dołu' },
   r5v: { name: 'R5 2.2 20V', cyl: 5, nm: 225, nt: 4600, kw: 132, np: 6500, red: 7600, idle: 950, mass: 158, cost: 6800, cap: 0.2, snd: 'r5', cov: 'red', note: 'Dwadzieścia zaworów, blok zniesie o 0,2 bar więcej' },
   r6: { name: 'R6 2.5 24V', cyl: 6, nm: 245, nt: 4700, kw: 141, np: 5900, red: 6800, idle: 800, mass: 168, cost: 5000, snd: 'r6', cov: 'dark', note: 'Równy ciąg, dobra baza pod turbo' },
