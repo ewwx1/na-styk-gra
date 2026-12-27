@@ -2,6 +2,7 @@
 // Moce i momenty silników odpowiadają seryjnym jednostkom z epoki. Masy, turbiny i koszty są przybliżone i dobrane pod grę.
 import { clamp } from '../noise.js';
 import { RARE, stateOf, worn } from './used.js';
+import { BODY, DECALS, FINISHES, lampSpot } from './lakiery.js';
 import { makeCar, placeCar, stepCar, STEP } from './physics.js';
 
 const G = 9.81, RPM = Math.PI / 30;
@@ -197,7 +198,7 @@ export function known(kind, id) {
   Object.defineProperty(K, id, { value: d, enumerable: false, configurable: true }); made.set(kind + id, [K, id]); if (made.size > 400) { const [k, [Q, q]] = made.entries().next().value; made.delete(k); delete Q[q]; } return true;
 }
 const EXTRA = { sc: 'none', exh: 'e0', intake: 'i0', ecu: 'c0', brk: 'b0', tyre: 't0', light: 'l0', kit: 'k0', cool: 'q0', clutch: 's0', diff: 'd0' }; // części, których nie miały starsze zapisy
-export const RIMS = ['Seryjne', 'Pięć ramion', 'Szprychowe', 'Rajdowe', 'Turbinowe'], HOODS = ['Seryjna', 'Wloty', 'Czerpak'], WHEELS = ['Seryjna', 'Zamsz, trzy ramiona', 'Płaska rajdowa'], TRIMS = ['Tkanina', 'Czarny zamsz', 'Skóra', 'Goła blacha'], HANDS = ['Gołe dłonie', 'Czarna skóra', 'Brązowa skóra', 'Rajdowe zamsz'];
+export const RIMS = ['Seryjne', 'Pięć ramion', 'Szprychowe', 'Rajdowe', 'Turbinowe'], WHEELS = ['Seryjna', 'Zamsz, trzy ramiona', 'Płaska rajdowa'], TRIMS = ['Tkanina', 'Czarny zamsz', 'Skóra', 'Goła blacha'], HANDS = ['Gołe dłonie', 'Czarna skóra', 'Brązowa skóra', 'Rajdowe zamsz'];
 const HAND0 = { p911: 1, delta: 3 }; // rękawiczki, z którymi auto zaczyna
 // masa części seryjnych jest już w masie nadwozia, więc liczy się tylko różnica
 const EXTRA_MASS = EXHS.e0.mass + INTAKES.i0.mass + BRAKES.b0.mass + TYRES.t0.mass + COOLS.q0.mass + CLUTCHES.s0.mass;
@@ -223,7 +224,7 @@ export function normalize(p) {
   o.lim = Number(p?.lim) > 0 ? num('lim', 0) : 0; // limit mocy [KM], 0 = bez limitu, tak jak w starszych zapisach
   o.psc = o.sc === 'none' ? 0 : Math.min(num('psc', SCS[o.sc].max), pressMax(o));
   o.boost = o.turbo === 'none' ? 0 : Math.min(num('boost', s.boost || 0.5), boostMax(o)); const hex = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v : null);
-  o.paint = hex(p?.paint); o.acc = hex(p?.acc); o.wing = clamp(p?.wing ?? b.look.wing, 0, 2) | 0; o.pods = [0, 2, 4].includes(p?.pods) ? p.pods : b.look.pods; o.rim = clamp(p?.rim | 0, 0, RIMS.length - 1); o.hoodv = clamp(p?.hoodv | 0, 0, HOODS.length - 1); o.rimc = hex(p?.rimc); o.swh = clamp(p?.swh | 0, 0, WHEELS.length - 1); o.trim = clamp(p?.trim | 0, 0, TRIMS.length - 1); o.gloves = clamp(p?.gloves ?? HAND0[b.id] ?? 0, 0, HANDS.length - 1) | 0; o.num = /^\d{1,3}$/.test(p?.num) ? p.num : null; return o;
+  o.paint = hex(p?.paint); o.acc = hex(p?.acc); o.wing = clamp(p?.wing ?? b.look.wing, 0, 3) | 0; for (const k of ['bump', 'fend', 'lip', 'mirr']) o[k] = clamp(p?.[k] | 0, 0, BODY[k][1].length - 1); o.lpos = clamp(p?.lpos ?? lampSpot(b.id), 0, 2) | 0; o.fin = Number.isInteger(p?.fin) && FINISHES[p.fin] ? p.fin : null; o.dec = clamp(p?.dec | 0, 0, DECALS.length - 1); o.numc = hex(p?.numc); o.pods = [0, 2, 4].includes(p?.pods) ? p.pods : b.look.pods; o.rim = clamp(p?.rim | 0, 0, RIMS.length - 1); o.hoodv = clamp(p?.hoodv | 0, 0, BODY.hoodv[1].length - 1); o.rimc = hex(p?.rimc); o.swh = clamp(p?.swh | 0, 0, WHEELS.length - 1); o.trim = clamp(p?.trim | 0, 0, TRIMS.length - 1); o.gloves = clamp(p?.gloves ?? HAND0[b.id] ?? 0, 0, HANDS.length - 1) | 0; o.num = /^\d{1,3}$/.test(p?.num) ? p.num : null; return o;
 }
 // Wyjęte części. Turbo i kompresor mają własne 'none'; tu są te, bez których auto nie pojedzie. Pole z nazwą części pamięta ostatnią, więc fizyka i masa zawsze mają z czego liczyć.
 export const OUTS = ['engine', 'intake', 'ecu', 'gearbox', 'drive', 'exh', 'susp', 'brk', 'tyre'], has = (p, k) => p[k] !== 'none' && !p.out?.includes(k);
@@ -248,7 +249,12 @@ export const capOf = (p) => +(STAGES[p.stage].cap + (ENGINES[p.engine].cap || 0)
 export const pressMax = (p) => +Math.min(SCS[p.sc].max, capOf(p) - (p.turbo === 'none' ? 0 : 0.3)).toFixed(2);
 export const boostMax = (p) => +Math.min(TURBOS[p.turbo].max, capOf(p) - (p.psc || 0)).toFixed(2);
 export const newProject = (base, id = base, name) => normalize({ ...BASES[base].stock, id, base, name });
-export const livery = (p) => { const l = BASES[p.base].liveries[p.liv]; return { ...l, body: p.paint || l.body, roof: p.paint && l.roof === l.body ? p.paint : l.roof, low: p.paint && l.low === l.body ? p.paint : l.low, acc: p.acc || l.acc, rim: p.rimc || l.rim, num: p.num || l.num }; };
+export const livery = (p) => {
+  const l = BASES[p.base].liveries[p.liv], body = p.paint || l.body;
+  // pakiet Evo maluje dół W201 w kolorze nadwozia zamiast szarych osłon
+  const low = (p.paint && l.low === l.body) || (p.bump === 2 && l.stock && p.base === 'w201') ? body : l.low;
+  return { ...l, body, roof: p.paint && l.roof === l.body ? p.paint : l.roof, low, acc: p.acc || l.acc, rim: p.rimc || l.rim, num: p.num || l.num, numc: p.numc || '#f7f4ec', fin: p.fin ?? (l.metal ? 1 : 0), dec: p.dec | 0 };
+};
 
 // moment wolnossącego silnika [Nm]: przechodzi przez szczyt momentu i punkt mocy maksymalnej
 export function naTorque(e, stage, rpm) {

@@ -122,8 +122,8 @@ export class Garage {
     if (kind === 'exh') { const y = 0.25 + c.dy, z0 = back - 0.22, zt = c.S.tail + 0.10; return down(b([[-0.15, y - 0.03, z0], [-0.17, y - 0.03, (z0 + zt) / 2 - 0.15], [-0.17, y - 0.02, zt + 0.95]], 13, 'Obejma wydechu')); }
     if (kind === 'drive') { const y = this.spec.wheelR - this.spec.h, zs = this.gbx.position.z - this.gbx.len - 0.10; return down([...b([[0.05, y + 0.03, zs], [-0.05, y + 0.03, zs], [0.05, y - 0.04, zs], [-0.05, y - 0.04, zs]], 13, 'Śruba wału'), ...b([[0.13, y - 0.07, c.zr + 0.1], [-0.13, y - 0.07, c.zr + 0.1]], 19, 'Śruba dyferencjału')]); }
     if (kind === 'gearbox') return down(b([[0.15, ye + 0.08, back], [-0.15, ye + 0.08, back], [0.13, ye - 0.10, back], [-0.13, ye - 0.10, back]], 17, 'Śruba skrzyni'), [0, 0, -1]);
-    if (kind === 'tyre') return each((h, s) => [[h[0] + s * 0.085, h[1], h[2]]], 19, 'Nakrętki koła').map((t) => ({ ...t, ring: 5 }));
-    if (kind === 'brk') return each((h, s) => [[h[0] + s * 0.03, h[1] + 0.12, h[2] - s * 0.11]], 17, 'Śruba zacisku');
+    if (kind === 'tyre') return each((h, s) => [[h[0] + s * (0.085 + c.off), h[1], h[2]]], 19, 'Nakrętki koła').map((t) => ({ ...t, ring: 5 }));
+    if (kind === 'brk') return each((h, s) => [[h[0] + s * (0.03 + c.off), h[1] + 0.12, h[2] - s * 0.11]], 17, 'Śruba zacisku');
     return each((h, s) => [[h[0] - s * 0.16, h[1] + 0.30, h[2]], [h[0] - s * 0.07, h[1] - 0.06, h[2] + 0.02]], 13, 'Śruba zawieszenia').map((t, i) => (i % 2 ? { ...t, size: 17, label: 'Sworzeń zwrotnicy' } : t));
   }
   // k: 0 dokręcona, 1 wykręcona; niedokręcone części z zapisu mają luźne śruby
