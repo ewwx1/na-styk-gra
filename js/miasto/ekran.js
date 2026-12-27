@@ -4,9 +4,11 @@ import { normMap } from './mapa.js';
 import { Board } from './plansza.js';
 import { GREEN, Trail } from './slad.js';
 import { prize } from '../garaz/shop.js';
+import { carCity } from '../rekordy.js';
+import { isClient } from '../wyscig/jobs.js';
 
 const $ = (i) => document.getElementById(i), NAME = ['złoto', 'srebro', 'brąz'], ZONE_PAY = [4000, 2200, 1000], nb = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
-export const readCity = (c) => { const o = c && typeof c === 'object' ? c : {}, nums = (q) => Object.fromEntries(Object.entries(q && typeof q === 'object' ? q : {}).filter(([, v]) => Number.isFinite(v) && v > 0)); return { zones: nums(o.zones), runs: nums(o.runs), drift: Number.isFinite(o.drift) ? o.drift : 0, calm: !!o.calm }; };
+export const readCity = (c) => { const o = c && typeof c === 'object' ? c : {}, nums = (q) => Object.fromEntries(Object.entries(q && typeof q === 'object' ? q : {}).filter(([, v]) => Number.isFinite(v) && v > 0)); const cars = Object.fromEntries(Object.entries(o.cars && typeof o.cars === 'object' ? o.cars : {}).map(([id, q]) => [id, { zones: nums(q?.zones), runs: nums(q?.runs) }])); return { cars, zones: nums(o.zones), runs: nums(o.runs), drift: Number.isFinite(o.drift) ? o.drift : 0, calm: !!o.calm }; };
 
 export class City {
   // o: { g, db, S, snd, keep, panel, toast, fmt, cash, garage, toMenu, pause, describe, ui, notes(list) }
@@ -24,17 +26,21 @@ export class City {
   trace() { const run = this.R.run; if (this.trail && this.trail.run === run) return; this.trail?.dispose(); this.trail = null; if (!run) return; this.trail = new Trail(this.g.T, run.path); this.trail.run = run; this.g.props.group.add(this.trail.mesh); this.trail.update(run.at, 0); }
   aim() { const t = this.R.target(); if (t) this.g.props.beam('next', t.x, t.y, t.z, t.w * 0.9, 34, t.end ? '#39d98a' : '#ffb400'); }
   traffic() { this.g.props.traffic.on = !this.db.city.calm; }
-  best(id) { return this.db.city.runs[id]; }
+  // rekordy auta, którym właśnie jedziesz; obok zostaje rekord całego garażu
+  own() { return carCity(this.db, this.S.car); }
+  garageNote(kind, id, show) { const v = this.own()[kind][id], a = this.db.city[kind][id]; return a && a !== v && (!v || (kind === 'runs' ? a < v : a > v)) ? `, garaż ${show(a)}` : ''; }
+  // auto klienta nie ma własnych rekordów
+  keepOwn(kind, id, v) { if (this.g.demo || isClient({ id: this.S.car })) return; (this.db.city.cars[this.S.car] ||= { zones: {}, runs: {} })[kind][id] = v; this.dirty = 1; }
   pay(v) { if (this.S.free || this.g.demo || v <= 0) return 0; this.db.money += v; return v; }
   save() { if (!this.dirty) return; this.dirty = 0; this.keep(); }
 
   event(type, e) {
     const D = this.db.city, R = this.R, { toast, snd } = this;
     if (type === 'place') toast(e.name, 'street', 1700);
-    if (type === 'zone') { const z = R.zones.find((q) => q.id === e.id), b = D.zones[z.id], k = b ? medalOf(z.m, b) : -1, next = k === 0 ? null : z.m[k < 0 ? 2 : k - 1]; toast(`Strefa driftu${b ? `, rekord ${nb(b)}` : ''}${next ? `, ${NAME[k < 0 ? 2 : k - 1]} od ${nb(next)}` : ''}`, '', 2200); }
+    if (type === 'zone') { const z = R.zones.find((q) => q.id === e.id), b = this.own().zones[z.id], k = b ? medalOf(z.m, b) : -1, next = k === 0 ? null : z.m[k < 0 ? 2 : k - 1]; toast(`Strefa driftu${b ? `, rekord ${nb(b)}` : ''}${this.garageNote('zones', z.id, nb)}${next ? `, ${NAME[k < 0 ? 2 : k - 1]} od ${nb(next)}` : ''}`, '', 2200); }
     if (type === 'drift') {
       let won = Math.round(e.pts / DRIFT.pay), txt = `Drift ${nb(e.pts)} pkt`; if (e.pts > D.drift && !this.g.demo) { if (D.drift) txt = `Najdłuższy drift: ${nb(e.pts)} pkt`; D.drift = e.pts; }
-      if (e.zone && !this.g.demo) { const z = R.zones.find((q) => q.id === e.zone.id), old = D.zones[z.id] || 0; if (e.zone.v > old) { const a = medalOf(z.m, old), b = medalOf(z.m, e.zone.v); D.zones[z.id] = e.zone.v; if (b >= 0 && (a < 0 || b < a)) { won += ZONE_PAY[b]; toast(`${z.n}: ${NAME[b]}`, 'good', 2600); snd.tone(880, 0.5, 0.14, 'triangle', 1320); } } }
+      if (e.zone && !this.g.demo) { const z = R.zones.find((q) => q.id === e.zone.id), old = D.zones[z.id] || 0; if (e.zone.v > (this.own().zones[z.id] || 0)) this.keepOwn('zones', z.id, e.zone.v); if (e.zone.v > old) { const a = medalOf(z.m, old), b = medalOf(z.m, e.zone.v); D.zones[z.id] = e.zone.v; if (b >= 0 && (a < 0 || b < a)) { won += ZONE_PAY[b]; toast(`${z.n}: ${NAME[b]}`, 'good', 2600); snd.tone(880, 0.5, 0.14, 'triangle', 1320); } } }
       won = this.pay(won); toast(won ? `${txt}, +${this.cash(won)}` : txt, 'good', 1600); snd.tone(740, 0.16, 0.1, 'triangle'); this.dirty = 1;
     }
     if (type === 'spoil') toast(`Uderzenie, ${nb(e.pts)} pkt przepada`, 'bad', 1400);
@@ -47,14 +53,14 @@ export class City {
   }
   end() { this.notes([]); this.beams(); }
   finish(e) {
-    const r = this.R.runs.find((q) => q.id === e.id), D = this.db.city, old = D.runs[r.id], M = runMedals(r), k = medalOf(M, e.t, true), rec = !old || e.t < old; if (rec && !this.g.demo) D.runs[r.id] = +e.t.toFixed(3); const won = this.pay(Math.round(prize(k, 0, (r.T / 93) * 0.7) / 100) * 100); this.save(); this.keep(); this.snd.horn?.(); this.end(); this.last = r.id;
+    const r = this.R.runs.find((q) => q.id === e.id), D = this.db.city, old = this.own().runs[r.id], M = runMedals(r), k = medalOf(M, e.t, true), rec = !old || e.t < old, t = +e.t.toFixed(3); if (rec) this.keepOwn('runs', r.id, t); if (!this.g.demo && !(D.runs[r.id] <= t)) D.runs[r.id] = t; const won = this.pay(Math.round(prize(k, 0, (r.T / 93) * 0.7) / 100) * 100); this.save(); this.keep(); this.snd.horn?.(); this.end(); this.last = r.id;
     this.toast(`${r.n} ${this.fmt(e.t)}${k >= 0 ? ', ' + NAME[k] : ''}${won ? `, +${this.cash(won)}` : ''}`, 'good', 4200); if (rec && old) this.toast(`Nowy rekord, było ${this.fmt(old)}`, 'good', 4200); else if (k !== 0) this.toast(`Do ${['złota', 'srebra', 'brązu'][k < 0 ? 2 : k - 1]} zabrakło ${(e.t - M[k < 0 ? 2 : k - 1]).toFixed(2).replace('.', ',')} s`, '', 4200);
   }
   home() { this.save(); this.toMenu(); this.garage(); }
   // co można zrobić w miejscu, w którym stoi auto
   show(id) {
     this.spot = id; const b = $('spot'); b.hidden = !id; if (!id) return; const r = this.R.runs.find((q) => q.id === id), t = document.createElement('b'), s = document.createElement('small'), k = document.createElement('kbd'); k.textContent = 'E';
-    if (r) { const best = this.best(id); t.textContent = `${r.n}: start`; s.textContent = `${r.note}. ${(r.len / 1000).toFixed(1).replace('.', ',')} km, ${best ? 'rekord ' + this.fmt(best) : 'złoto ' + this.fmt(runMedals(r)[0], 0)}`; } else { t.textContent = 'Wjedź do garażu'; s.textContent = 'Naprawy, części i zmiana auta'; } b.replaceChildren(k, t, s);
+    if (r) { const best = this.own().runs[id]; t.textContent = `${r.n}: start`; s.textContent = `${r.note}. ${(r.len / 1000).toFixed(1).replace('.', ',')} km, ${best ? 'rekord ' + this.fmt(best) : 'złoto ' + this.fmt(runMedals(r)[0], 0)}${this.garageNote('runs', id, (v) => this.fmt(v))}`; } else { t.textContent = 'Wjedź do garażu'; s.textContent = 'Naprawy, części i zmiana auta'; } b.replaceChildren(k, t, s);
   }
   act() { if (!this.spot || this.ui() !== 'race' || this.g.mode !== 'race') return; if (this.spot === 'garage') this.home(); else this.begin(this.spot); }
   begin(id) {
@@ -94,8 +100,8 @@ export class City {
   medal(k) { return `<em class="md m${k}">${NAME[k] || ''}</em>`; }
   // lista miejsc z wynikami, wspólna dla menu i mapy; kliknięcie wiersza przenosi auto
   list() {
-    const D = this.db.city, RZ = this.R; if (!RZ) return ''; const row = (id, key, n, s, v, k) => `<button class="rowsel" data-city="${id}"><i class="cpin ${key === 'D' ? 'z' : ''}">${key}</i><span><b>${n}</b><small>${s}</small></span><span>${v}${this.medal(k)}</span></button>`;
-    const part = (far) => RZ.runs.map((r, i) => (!!r.way !== far ? '' : row(r.id, i + 1, r.n, `${r.note}, ${(r.len / 1000).toFixed(1).replace('.', ',')}\u00a0km`, D.runs[r.id] ? this.fmt(D.runs[r.id]) : '', D.runs[r.id] ? medalOf(runMedals(r), D.runs[r.id], true) : -1))).join(''); return `<h2>Odcinki w mieście</h2><div class="lst">${part(false)}</div><h2>Trasy za miastem</h2><div class="lst">${part(true)}</div><h2>Strefy driftu</h2><div class="lst">${RZ.zones.map((z) => row(z.id, 'D', z.n, `Złoto od ${nb(z.m[0])} pkt w jednym drifcie`, D.zones[z.id] ? nb(D.zones[z.id]) + ' pkt' : '', D.zones[z.id] ? medalOf(z.m, D.zones[z.id]) : -1)).join('')}</div>`;
+    const D = this.own(), RZ = this.R; if (!RZ) return ''; const row = (id, key, n, s, v, k) => `<button class="rowsel" data-city="${id}"><i class="cpin ${key === 'D' ? 'z' : ''}">${key}</i><span><b>${n}</b><small>${s}</small></span><span>${v}${this.medal(k)}</span></button>`;
+    const part = (far) => RZ.runs.map((r, i) => (!!r.way !== far ? '' : row(r.id, i + 1, r.n, `${r.note}, ${(r.len / 1000).toFixed(1).replace('.', ',')}\u00a0km${this.garageNote('runs', r.id, (v) => this.fmt(v))}`, D.runs[r.id] ? this.fmt(D.runs[r.id]) : '', D.runs[r.id] ? medalOf(runMedals(r), D.runs[r.id], true) : -1))).join(''); return `<h2>Odcinki w mieście</h2><div class="lst">${part(false)}</div><h2>Trasy za miastem</h2><div class="lst">${part(true)}</div><h2>Strefy driftu</h2><div class="lst">${RZ.zones.map((z) => row(z.id, 'D', z.n, `Złoto od ${nb(z.m[0])} pkt w jednym drifcie${this.garageNote('zones', z.id, nb)}`, D.zones[z.id] ? nb(D.zones[z.id]) + ' pkt' : '', D.zones[z.id] ? medalOf(z.m, D.zones[z.id]) : -1)).join('')}</div>`;
   }
   map() {
     if (this.ui() !== 'race' || !this.on) return; const g = this.g; if (g.mode === 'race' || g.mode === 'count') { g.was = g.mode; g.mode = 'pause'; } if (g.mode !== 'pause') return;
@@ -105,7 +111,7 @@ export class City {
   }
   // wskazane miejsce: opis i wynik
   note(m) {
-    const el = $('cnote'); if (!m) { el.textContent = 'Przeciągnij mapę, kółkiem przybliżaj. Kliknij oznaczone miejsce, a auto od razu tam stanie.'; return; } const D = this.db.city, r = this.R.runs.find((q) => q.id === m.id), z = this.R.zones.find((q) => q.id === m.id); el.textContent = r ? `${r.n}. ${r.note}. ${D.runs[r.id] ? 'Rekord ' + this.fmt(D.runs[r.id]) : 'Złoto ' + this.fmt(runMedals(r)[0], 0)}` : z ? `${z.n}, strefa driftu. ${D.zones[z.id] ? 'Rekord ' + nb(D.zones[z.id]) : 'Złoto od ' + nb(z.m[0])} pkt` : 'Garaż: naprawy, części i zmiana auta';
+    const el = $('cnote'); if (!m) { el.textContent = 'Przeciągnij mapę, kółkiem przybliżaj. Kliknij oznaczone miejsce, a auto od razu tam stanie.'; return; } const D = this.own(), r = this.R.runs.find((q) => q.id === m.id), z = this.R.zones.find((q) => q.id === m.id); el.textContent = r ? `${r.n}. ${r.note}. ${D.runs[r.id] ? 'Rekord ' + this.fmt(D.runs[r.id]) : 'Złoto ' + this.fmt(runMedals(r)[0], 0)}` : z ? `${z.n}, strefa driftu. ${D.zones[z.id] ? 'Rekord ' + nb(D.zones[z.id]) : 'Złoto od ' + nb(z.m[0])} pkt` : 'Garaż: naprawy, części i zmiana auta';
   }
   click(e) { const id = e.target.closest?.('[data-city]')?.dataset.city; if (id) this.pick(id); }
   pick(id) {

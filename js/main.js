@@ -24,6 +24,7 @@ import { SELL } from './garaz/junk.js';
 import { GUN } from './garaz/bench.js';
 import { readDamage } from './auto/damage.js';
 import { Tutor } from './samouczek.js';
+import { fastest, recordsView } from './rekordy.js';
 
 const $ = (i) => document.getElementById(i), KEY = 'nastyk.v1', TOUCH = matchMedia('(pointer:coarse)').matches, CALM = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
@@ -42,13 +43,13 @@ const g = new Engine($('view')); let ui = 'menu', noteI = 0, noteEl = [], said =
 window.game = g; const proj = () => db.projects.find((p) => p.id === S.car);
 
 // ---------- menu ----------
-const bestOf = (m, c) => db.best[m]?.[c], bestAny = (m) => Object.values(db.best[m] || {}).sort((a, b) => a.t - b.t)[0];
+const bestOf = (m, c) => db.best[m]?.[c], bestAny = (m) => fastest(db, m)?.[1];
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // zlecenie, którego auto jest wybrane; auto klienta jeździ tylko w trybie na czas
 const order = () => (db.jobs.act && S.car === carId(db.jobs.act) ? db.jobs.act : null), onTest = (m = g.mapId) => (order()?.map === m ? order() : null);
 function menu() {
   if (S.mode !== 'solo' && order()) { const o = db.jobs.act.own; S.car = db.projects.some((p) => p.id === o && !isClient(p)) ? o : db.projects.find((p) => !isClient(p)).id; keep(); if (ui === 'menu' && !g.loading && g.car) { g.setCar(proj()); g.wear(modes.before()); } }
-  $('maps').innerHTML = ORDER.map((id) => { const m = MAPS[id], b = bestAny(id); return `<button data-m="${id}" aria-pressed="${S.map === id}"><svg viewBox="0 0 200 90" aria-hidden="true"><path d="${shapes[id].d}"/></svg><span><b>${m.name}</b><small>${m.place}</small></span><em><b>${b ? 'Rekord ' + fmt(b.t) : `ok. ${about(id)}\u00a0min`}</b>${pl(shapes[id].len / 1000, 1)}\u00a0km</em></button>`; }).join('');
+  $('maps').innerHTML = ORDER.map((id) => { const m = MAPS[id], b = bestOf(id, S.car), top = bestAny(id), ahead = top && (!b || top.t < b.t); return `<button data-m="${id}" aria-pressed="${S.map === id}"><svg viewBox="0 0 200 90" aria-hidden="true"><path d="${shapes[id].d}"/></svg><span><b>${m.name}</b><small>${m.place}</small></span><em><b>${b ? 'Rekord ' + fmt(b.t) : `ok. ${about(id)}\u00a0min`}</b>${pl(shapes[id].len / 1000, 1)}\u00a0km${ahead ? `, top ${fmt(top.t, 1)}` : ''}</em></button>`; }).join('');
   $('cars').innerHTML = db.projects.filter((c) => S.mode === 'solo' || !isClient(c)).map((c) => { return `<button data-c="${c.id}" aria-pressed="${S.car === c.id}"><b>${esc(c.name)}</b><small>${shop.brief(c)}</small></button>`; }).join(''); $('cars').scrollLeft = $('cars').querySelector('[aria-pressed=true]')?.offsetLeft || 0; $('cash').textContent = S.free ? '' : cash(db.money);
   $('lvl').innerHTML = Object.entries(LEVELS).map(([k, l]) => `<button data-v="${k}" aria-pressed="${S.lvl === k}">${l.name}</button>`).join(''); modes.draw();
 }
@@ -70,7 +71,10 @@ function volume() { snd.unlock(); panel(`<h2>Głośność</h2>${MIX.map(([k, n, 
 $('card').addEventListener('input', (e) => { const k = e.target.dataset.vol; if (!k) return; const v = S.vol[k] = +e.target.value; $('v-' + k).textContent = v + '%'; e.target.setAttribute('aria-valuetext', v + '%'); snd.setVol(S.vol); });
 $('card').addEventListener('change', (e) => { const k = e.target.dataset.vol; if (k) { keep(); snd.sample(k, g.car?.spec); } if (e.target.id === 'lvl2') { S.lvl = e.target.value; $('lvln').textContent = LEVELS[S.lvl].note; keep(); menu(); helper(); } if (e.target.id === 'gfx') { S.gfx = e.target.value; keep(); quality(); } });
 $('card').addEventListener('click', (e) => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t) return; S[t] = !S[t]; if (t === 'snd') { snd.unlock(); snd.setOn(S.snd); } if (t === 'pil') snd.voice = S.pil; if (t === 'man') gearbox(S.man); if (t === 'dmg') g.frail = modes.frail(); keep(); menu(); options(); $('card').querySelector(`[data-t=${t}]`).focus(); });
-$('help').onclick = help; $('opt').onclick = options; $('who').onclick = () => panel(authors()); $('full').onclick = () => { const d = document; try { (d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen())?.catch?.(() => { $('full').hidden = true; }); } catch { $('full').hidden = true; } }; $('full').hidden = !document.fullscreenEnabled; $('go').onclick = () => modes.go();
+// rekordy wybranego auta, z przełącznikiem na pozostałe
+function records(car = S.car) { const cars = db.projects.filter((p) => !isClient(p)); panel(recordsView(db, cars, cars.some((p) => p.id === car) ? car : cars[0].id, fmt, esc)); }
+$('card').addEventListener('change', (e) => { if (e.target.id === 'reccar') { records(e.target.value); $('reccar').focus(); } });
+$('rec').onclick = () => records(); $('help').onclick = help; $('opt').onclick = options; $('who').onclick = () => panel(authors()); $('full').onclick = () => { const d = document; try { (d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen())?.catch?.(() => { $('full').hidden = true; }); } catch { $('full').hidden = true; } }; $('full').hidden = !document.fullscreenEnabled; $('go').onclick = () => modes.go();
 // poziom startowy w trybie automatycznym: telefony i zintegrowane karty zaczynają lżej, potem decyduje pomiar
 const guess = () => { let n = ''; try { const c = g.r.getContext(), e = c.getExtension('WEBGL_debug_renderer_info'); n = String(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)); } catch {} return TOUCH || /Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Basic Render/i.test(n) ? 3 : /Intel(?!.*Arc)|Radeon\(TM\) (Vega|Graphics)|Radeon Graphics/i.test(n) ? 2 : 0; };
 const GFX = { auto: null, ultra: 0, hi: 1, mid: 3, lo: 6 }; function quality() { if (!(S.gfx in GFX)) S.gfx = 'auto'; g.q.auto = S.gfx === 'auto'; g.q.blur = CALM ? 0 : 1; const l = g.q.auto ? S.q8 === undefined ? guess() : Math.max(0, S.q8 - 1) : GFX[S.gfx]; g.quality(l, S.dy?.level === l ? S.dy.dyn : 1); }
