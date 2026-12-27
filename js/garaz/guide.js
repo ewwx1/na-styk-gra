@@ -196,7 +196,7 @@ export const TOPICS = [
 ];
 export const topic = (id) => TOPICS.find((t) => t.id === id);
 // temat pasujący do działu garażu, w którym gracz właśnie jest
-const FROM = { bench: 'w-start', fix: 'w-naprawa', mend: 'w-zuzyte', store: 'w-magazyn', junk: 'w-zlom', jobs: 'w-zlecenia', own: 'w-wlasne', tune: 'r-jak', look: 'p-look', shop: 'p-od' };
+const FROM = { rec: 'p-od', bench: 'w-start', fix: 'w-naprawa', mend: 'w-zuzyte', store: 'w-magazyn', junk: 'w-zlom', jobs: 'w-zlecenia', own: 'w-wlasne', tune: 'r-jak', look: 'p-look', shop: 'p-od' };
 export const topicFor = (tab) => FROM[tab] || (topic('p-' + tab) ? 'p-' + tab : null);
 
 // ---------- szukanie ----------

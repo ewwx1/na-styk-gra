@@ -170,7 +170,7 @@ body.gar{--bg:#13201c;--card:#1d2e28;--fill:#294038;--fill2:#37554a;--sel:#32504
 #gbody .flw+.btns{margin:12px 0}.btns+.set,.flw+.set{margin-top:16px}
 .flaw span{margin-left:8px;font-weight:500;font-variant-numeric:tabular-nums}#tags .flaw{white-space:nowrap}#tags .flaw.hard{background:var(--flaw);color:var(--on)}#tags .flaw[aria-pressed=true]{background:#fff;color:#14130f}#tags .far{opacity:.45}
 .pin{position:absolute;left:-5px;top:-5px;width:10px;height:10px;background:var(--hm);box-shadow:0 0 0 2px var(--on)}.pin::before{content:"";position:absolute;left:4px;bottom:10px;width:2px;height:var(--stem,0);background:var(--hm)}.pin.hard,.pin.hard::before{background:var(--flaw)}.pin.on,.pin.on::before{background:#fff}.set button{min-height:60px}.set span{flex:1;line-height:20px}.set b{display:block}
-.set .warn{color:var(--bad)}
+.set .warn{color:var(--bad)}.set.rec em{flex:none;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}#gbody .recsum{margin:0 0 12px;font-variant-numeric:tabular-nums}.part.pick1{box-shadow:inset 4px 0 0 var(--acc)}
 .list small{flex:1;text-align:right}.list button{min-height:48px}
 #gmore{flex:none;display:grid;grid-template-columns:1fr 1fr;margin:0 20px}#gmore button{min-height:44px;font-weight:500;color:var(--acc);text-align:center}#gmore button:hover{color:var(--acch)}#gtabs .ask{grid-column:3;justify-self:end;padding:0 0 0 12px}
 .gf{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px;padding:12px 20px 20px;border-top:1px solid var(--line);flex:none}.gf button{min-height:48px;font-size:16px;padding-inline:12px;white-space:nowrap}
