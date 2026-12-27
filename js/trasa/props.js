@@ -2,7 +2,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { Geo, mul } from '../obraz/geo.js';
 import { hash2, clamp, lerp } from '../noise.js';
-import { skyFn, v3s, getNoise } from './look.js';
+import { skyFn, lv, getNoise } from './look.js';
 
 const F = '"Saira Extra Condensed","Arial Narrow",sans-serif';
 const SPONS = ['OPONY ŁOŚ', 'OLEJ BORSUK', 'RADIO SZUTER', 'PIEROGI U HALINY', 'SKUP ZŁOMU ZBYCH', 'MLEKO Z KOŃCA WSI'];
@@ -142,8 +142,7 @@ export function buildProps(T, L, world, uniforms, tex) {
 
 // Woda: przejrzysta tafla, a pod nią siatka światła (caustics) rzucona na dno wzdłuż załamanego promienia.
 // Wynik jest z góry pomnożony przez krycie, dzięki czemu światło dna dodaje się do gruntu, zamiast go zasłaniać.
-function waterMat(L, uniforms, tex) {
-  const sun = L.sunRGB.map((v, i) => v * 0.15 + L.ambTop[i] * (L.rain ? 0.55 : 0.2));
+export function waterMat(L, uniforms, tex) {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: uniforms.uT, uSky: { value: tex.sky }, uCarP: uniforms.uCarP, uCarD: uniforms.uCarD, uFarSh: uniforms.uFarSh, uMin: uniforms.uMin, uSize: uniforms.uSize, uWake: uniforms.uWake },
     vertexShader: 'attribute float aD; varying float d; varying vec3 w; varying vec3 vFogP; void main(){ d=aD; vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; vec4 m=viewMatrix*p; vFogP=m.xyz; gl_Position=projectionMatrix*m; }',
     fragmentShader: `#define USE_FOG
@@ -155,11 +154,11 @@ ${THREE.ShaderChunk.fog_pars_fragment}
       void main(){ if(d<=0.) discard; vec2 p=w.xz; vec2 g=vec2(0.); float a=1.,f=1.3; for(int i=0;i<5;i++){ float an=float(i)*2.4; vec2 q=vec2(cos(an),sin(an)); float ph=dot(p,q)*f+uT*(1.1+float(i)*.35); g+=q*cos(ph)*a; a*=.72; f*=1.75; }
         // kręgi i ślad za autem
         { vec2 r=p-uCarP.xy; float l=length(r)+.01,back=max(0.,-dot(r,uCarD)); float k=uWake*exp(-max(0.,l-1.6)*.17)*smoothstep(.9,2.2,l); g+=r/l*cos(l*4.6-uT*9.)*k*3.2; float side=abs(dot(r,vec2(uCarD.y,-uCarD.x))); g+=r/l*sin(side*7.-back*2.)*uWake*exp(-abs(side-.45-back*.32)*2.2)*step(.01,back)*exp(-back*.14)*2.6; }
-        float dist=length(vFogP); vec3 n=normalize(vec3(g.x*.035,1.,g.y*.035)); vec3 v=normalize(cameraPosition-w); float F=.02+.98*pow(1.-max(0.,dot(n,v)),5.); vec3 r=reflect(-v,n); r.y=abs(r.y); vec3 S=${v3s(L.sun)}; float tree=smoothstep(.62,.18,r.y+g.x*.01); vec3 sk=skyRad(r); sk/=1.+dot(sk,vec3(.333))*.45; vec3 rf=mix(sk,vec3(.045,.065,.03)*${L.night ? '.12' : L.rain ? '.6' : '1.'},tree*.88); rf+=${v3s(L.sunRGB)}*pow(max(0.,dot(r,S)),900.)*14.;
+        float dist=length(vFogP); vec3 n=normalize(vec3(g.x*.035,1.,g.y*.035)); vec3 v=normalize(cameraPosition-w); float F=.02+.98*pow(1.-max(0.,dot(n,v)),5.); vec3 r=reflect(-v,n); r.y=abs(r.y); vec3 S=${lv(L, 'sun')}; float tree=smoothstep(.62,.18,r.y+g.x*.01); vec3 sk=skyRad(r); sk/=1.+dot(sk,vec3(.333))*.45; vec3 rf=mix(sk,vec3(.045,.065,.03)*${L.live ? 'uDay[7].rgb' : L.night ? '.12' : L.rain ? '.6' : '1.'},tree*.88); rf+=${lv(L, 'sunRGB')}*pow(max(0.,dot(r,S)),900.)*14.;
         vec3 rr=refract(-v,n,.75); vec2 bed=p+rr.xz/max(.25,-rr.y)*d; float deep=clamp(d*2.2,0.,1.); vec2 wb=bed+g*.045; float t=uT*1.25;
         float c1=net(wb*1.15,t),c2=net(wb*1.9+4.7,-t*.8+1.),ca=c1*.75+c1*c2*1.5+c2*.25; ca*=smoothstep(.02,.12,d)*mix(1.,.45,deep)*smoothstep(75.,30.,dist);
-        float lit=mix(.22,1.,texture2D(uFarSh,(p-uMin)/uSize).r); vec3 light=${v3s(sun)}*lit; ${L.night ? '{ vec2 q=p-uCarP.xy; float fw=dot(q,uCarD); light+=vec3(1.5,1.2,.8)*smoothstep(.5,4.,fw)*exp(-fw*.07)*smoothstep(1.,.35,abs(dot(q,vec2(uCarD.y,-uCarD.x)))/(1.+fw*.55)); }' : ''}
-        float k=1.-exp(-d*2.4); vec3 tint=vec3(.030,.070,.060)*(${v3s(L.sunRGB)}*.10+${v3s(L.ambTop)}); vec3 bedc=vec3(.40,.38,.24)*light*ca*(1.-F)*exp(-d*vec3(1.6,.7,.9));
+        float lit=mix(.22,1.,texture2D(uFarSh,(p-uMin)/uSize).r); vec3 light=(${lv(L, 'sunRGB')}*.15+${lv(L, 'ambTop')}*${L.rain ? '.55' : '.2'})*lit; ${L.night ? '{ vec2 q=p-uCarP.xy; float fw=dot(q,uCarD); light+=vec3(1.5,1.2,.8)*smoothstep(.5,4.,fw)*exp(-fw*.07)*smoothstep(1.,.35,abs(dot(q,vec2(uCarD.y,-uCarD.x)))/(1.+fw*.55)); }' : ''}
+        float k=1.-exp(-d*2.4); vec3 tint=vec3(.030,.070,.060)*(${lv(L, 'sunRGB')}*.10+${lv(L, 'ambTop')}); vec3 bedc=vec3(.40,.38,.24)*light*ca*(1.-F)*exp(-d*vec3(1.6,.7,.9));
         float al=mix(k*.8,1.,F)*smoothstep(0.,.05,d); vec3 c=mix(tint*k*.8,rf,F)*smoothstep(0.,.05,d); float rim=smoothstep(.05,.015,d)*smoothstep(0.,.012,d)*(.5+.5*sin(uT*1.7+p.x*2.+p.y*1.4)); c+=light*rim*.05; al=max(al,rim*.05);
         vec3 fg=airLight(vec3(0.),vFogP),tr=airLight(vec3(1.),vFogP)-fg; gl_FragColor=vec4((c+bedc)*tr+fg*al,al); }` });
 }

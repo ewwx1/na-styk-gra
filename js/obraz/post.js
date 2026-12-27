@@ -81,9 +81,10 @@ export class Post {
   dawn(L) { this.sun.set(...L.sun); const u = this.mat.uniforms; u.toneMappingExposure.value = L.exposure; u.uTint.value.set(...L.tint); u.uSunC.value.set(...L.sunRGB).multiplyScalar(1 / 18); u.uMc.value.set(...L.fog); u.uMs.value.set(...L.fogSun); u.uSun.value.set(...L.sun); }
   // płaty mgły dla odcinka; w garażu wyłączone
   // shader zna 6 płatów mgły; na długich odcinkach są to te najbliżej auta
-  nearMist(p) { const T = this.mT; if (!T || T.mist.length <= 6 || (this.mN = (this.mN | 0) + 1) % 40) return; const d = (m) => (m.x - p[0]) ** 2 + (m.z - p[2]) ** 2; this.putMist([...T.mist].sort((a, b) => d(a) - d(b)).slice(0, 6)); }
+  // w mieście płaty dalsze niż 420 m odpadają, więc na ulicach mgła nic nie kosztuje
+  nearMist(p) { const T = this.mT; if (!T || (!T.city && T.mist.length <= 6)) return; const at = (this.mP ||= [0, 0]), far = Math.abs(p[0] - at[0]) + Math.abs(p[2] - at[1]) > 60; if ((this.mN = (this.mN | 0) + 1) % 40 && !far) return; at[0] = p[0]; at[1] = p[2]; const d = (m) => (m.x - p[0]) ** 2 + (m.z - p[2]) ** 2; this.putMist([...T.mist].filter((m) => !T.city || d(m) < 176400).sort((a, b) => d(a) - d(b)).slice(0, 6)); }
   putMist(M) { const u = this.mat.uniforms; this.nMist = M.length; M.forEach((m, i) => u.uMi.value[i].set(m.x, m.y + m.r * 0.02, m.z, m.r)); }
-  setMist(T, L) { const u = this.mat.uniforms, M = T ? T.mist.slice(0, 6) : []; this.mT = T; this.mN = 38; this.putMist(M); if (!T) return; u.uMk.value = L.mist ?? 0.034; const s = L.night ? 2.6 : 1; u.uMc.value.set(...L.fog).multiplyScalar(s); u.uMs.value.set(...L.fogSun).multiplyScalar(s); u.uSun.value.set(...L.sun); }
+  setMist(T, L) { const u = this.mat.uniforms, M = T && !T.city ? T.mist.slice(0, 6) : []; this.mT = T; this.mN = 38; this.putMist(M); if (!T) return; u.uMk.value = L.mist ?? 0.034; const s = L.night ? 2.6 : 1; u.uMc.value.set(...L.fog).multiplyScalar(s); u.uMs.value.set(...L.fogSun).multiplyScalar(s); u.uSun.value.set(...L.sun); }
   // out: rozmiar ekranu w pikselach, w którym składane są klatki; bez niego obraz idzie prosto z klatki
   size(w, h, samples, out = null) {
     const O = out ? [Math.max(8, Math.round(out[0])), Math.max(8, Math.round(out[1]))] : null; if (!O) this.dropHist(); else if (!this.ha || this.ha.width !== O[0] || this.ha.height !== O[1]) { this.dropHist(); const mk = () => new THREE.WebGLRenderTarget(...O, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.ha = mk(); this.hb = mk(); this.first = true; }

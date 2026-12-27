@@ -31,12 +31,12 @@ export const RUNS = [
   { id: 'brzeg1', n: 'Prawy brzeg', note: 'Szuter wzdłuż Wisły, pod mostami', via: [[1890, -190], [560, 1720]], dirt: 1, T: 121 },
   { id: 'stare1', n: 'Stare Miasto', note: 'Bruk: Miodowa i Krakowskie Przedmieście', via: [[-1096, 1961], [-560, 1590], [-383, 1124]], T: 39 },
   { id: 'mosty1', n: 'Dwa mosty', note: 'Asfalt: Poniatowski i Świętokrzyski', via: [[2010, 640], [500, 190], [-150, 560], [1500, 700]], T: 171 },
-  // za miastem: droga jest zmyślona, więc trasa to po prostu kolejne odcinki tej samej drogi (way)
-  { id: 'serp1', n: 'Serpentyna', note: 'Asfalt: pięć nawrotów pod górę i szybki zjazd', way: 'serp1', T: 100 },
-  { id: 'zwir1', n: 'Żwirownia', note: 'Szuter: hopki wokół wyrobiska i zjazd na dno', way: 'zwir1', T: 77 },
-  { id: 'las1', n: 'Leśna pętla', note: 'Szuter: wąsko i kręto między drzewami', way: 'las1', T: 106 },
-  { id: 'wydmy1', n: 'Wydmy', note: 'Szuter: szybkie łuki na falującej drodze', way: 'wydmy1', T: 77 },
-  { id: 'wawoz1', n: 'Wąwóz', note: 'Szuter, długi: hopki i zwężenia między głazami', way: 'wawoz1', T: 132 },
-  { id: 'trakt1', n: 'Stary trakt', note: 'Bruk, szuter i asfalt, długi: hopki i wąskie bramy', way: 'trakt1', T: 137 },
+  // za miastem: droga jest zmyślona, więc trasa to po prostu kolejne odcinki tej samej drogi (way). Cyfra w id rośnie, gdy trasa zmienia się tak, że starych czasów nie da się porównać
+  { id: 'serp2', n: 'Serpentyna', note: 'Asfalt: pięć nawrotów pod górę, zapory i dwa brody', way: 'serp1', T: 105 },
+  { id: 'zwir2', n: 'Żwirownia', note: 'Szuter: hopki i brody wokół wyrobiska, zjazd na dno', way: 'zwir1', T: 96 },
+  { id: 'las2', n: 'Leśna pętla', note: 'Szuter: wąsko i kręto we mgle, brody i stosy pni', way: 'las1', T: 107 },
+  { id: 'wydmy2', n: 'Wydmy', note: 'Szuter: szybkie łuki na falującej drodze, brody i zapory', way: 'wydmy1', T: 85 },
+  { id: 'wawoz2', n: 'Wąwóz', note: 'Szuter, długi: hopki, brody we mgle i zwężenia między głazami', way: 'wawoz1', T: 140 },
+  { id: 'trakt2', n: 'Stary trakt', note: 'Bruk, szuter i asfalt, długi: hopki, brody i wąskie bramy', way: 'trakt1', T: 147 },
 ];
 export const SPAWN = { street: 'Podjazd', s: 7 };

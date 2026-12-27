@@ -61,7 +61,7 @@ export class City {
     const g = this.g, r = this.R.begin(id, g.car); this.show(null); g.save(); g.camReset = true; g.shake = 0; this.beams(); this.last = id;
     // te same podpowiedzi co na odcinkach, tylko liczone z trasy przez skrzyżowania
     const T = g.T, P = r.path, n = P.length, X = P.map((q) => T.x[q]), Z = P.map((q) => T.z[q]), H = P.map((q, i) => { const a = P[Math.max(0, i - 2)], b = P[Math.min(n - 1, i + 2)]; return Math.atan2(T.x[b] - T.x[a], T.z[b] - T.z[a]); }), way = { n, x: X, z: Z, h: H };
-    this.notes(r.turns.map((t) => { const R0 = (t.e - t.s) / (t.ang / 57.3), note = { type: 'turn', dir: t.right ? 1 : -1, sev: R0 < 13 ? 1 : R0 < 22 ? 2 : R0 < 38 ? 3 : R0 < 62 ? 4 : R0 < 100 ? 5 : 6, s: t.s, e: t.e, long: t.e - t.s > 85 }; return { ...note, ...this.describe(way, note) }; })); g.countdown();
+    this.notes([...r.turns.map((t) => { const R0 = (t.e - t.s) / (t.ang / 57.3), note = { type: 'turn', dir: t.right ? 1 : -1, sev: R0 < 13 ? 1 : R0 < 22 ? 2 : R0 < 38 ? 3 : R0 < 62 ? 4 : R0 < 100 ? 5 : 6, s: t.s, e: t.e, long: t.e - t.s > 85 }; return { ...note, ...this.describe(way, note) }; }), ...r.warn.map((n) => ({ ...n, ...this.describe(way, n) }))].sort((a, b) => a.s - b.s)); g.countdown();
   }
   again() { const id = this.R.run?.r.id; if (id && this.g.mode === 'race') this.begin(id); }
   drop() { this.R.quit(); this.end(); this.toast('Odcinek przerwany'); }
