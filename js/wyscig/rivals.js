@@ -88,7 +88,7 @@ export class Rivals {
     }
   }
 }
-export function pose(M, C) { const sp = C.spec; C.wheels.forEach((w, i) => { const v = M.wheels[i]; v.pivot.position.set(w.x, -sp.h + sp.wheelR + clamp(w.comp, -0.12, 0.13), w.z); v.pivot.rotation.y = w.front ? -C.steer : 0; v.pivot.rotation.z = C.dmg.wheel > 0.5 && C.dmg.at === i ? (w.x > 0 ? -0.09 : 0.09) : 0; v.spin.rotation.x = w.rot; }); }
+export function pose(M, C) { const sp = C.spec; C.wheels.forEach((w, i) => { const v = M.wheels[i]; v.pivot.position.set(w.x, -sp.h + sp.wheelR + clamp(w.comp, -0.12, 0.13), w.z * ((sp.vwb ?? sp.wb) / sp.wb)); v.pivot.rotation.y = w.front ? -C.steer : 0; v.pivot.rotation.z = C.dmg.wheel > 0.5 && C.dmg.at === i ? (w.x > 0 ? -0.09 : 0.09) : 0; v.spin.rotation.x = w.rot; }); }
 export function dents(C, M) { if (!C.dents?.length) return; for (const d of C.dents.splice(0, 3)) M.dent(d); }
 // uszkodzenia wczytane z zapisu: wgniecenia wracają tam, gdzie wskazuje zepsuta część
 export function scars(C, d) { setDamage(C, readDamage(d)); const s = C.spec, D = C.dmg, L = s.L / 2, W = s.W / 2, sd = D.side || 1; C.dents = [[D.rad, 0.2, L], [D.gear, -0.2, -L], [D.susp, sd * W, 0.3], [D.wheel, (D.at % 2 ? -1 : 1) * W, (D.at < 2 ? 1 : -1) * L * 0.6]].filter(([k]) => k > 0.1).map(([k, x, z]) => ({ x, z, k: k * 0.8 })); }

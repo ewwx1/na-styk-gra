@@ -8,31 +8,34 @@ const G = 9.81, RPM = Math.PI / 30;
 
 export const BASES = {
   w201: { id: 'w201', name: 'Merceda W201', short: 'W201', note: 'Zwarty sedan z lat 80., napęd na tył', body: 958, wb: 2.665, cg: 0.5, tw: 1.47, L: 4.43, W: 1.706, H: 1.361, wheelR: 0.315, steer: 0.62, brake: 1, grip: 1, cost: 4000,
-    stock: { engine: 'r4', stage: 0, turbo: 'none', boost: 0, gearbox: 'g5', top: 205, susp: 'multi', ride: 0, stiff: 100, drive: 'rwd', split: 50 }, look: { wing: 2, pods: 0 },
+    stock: { engine: 'r4', stage: 0, turbo: 'none', boost: 0, gearbox: 'g5', top: 205, susp: 'multi', ride: 0, stiff: 100, drive: 'rwd', split: 50 }, look: { wing: 0, pods: 0 },
     liveries: [
-      { name: 'Turkus', body: '#0f9aa0', roof: '#f3efe4', acc: '#ff6b2c', low: '#12343b', num: '15', rim: '#e9e7df' },
+      { name: 'Seryjny grafit', body: '#4b5668', roof: '#4b5668', acc: '#e8412f', low: '#24272c', num: '8', rim: '#c9ccd0', stock: true, metal: true },
       { name: 'Grafit', body: '#3a4046', roof: '#3a4046', acc: '#e8412f', low: '#23272b', num: '8', rim: '#c9ccd0' },
       { name: 'Kość', body: '#ece6d8', roof: '#ece6d8', acc: '#1f5fbf', low: '#d8402f', num: '21', rim: '#b08a45' },
+      { name: 'Turkus', body: '#0f9aa0', roof: '#f3efe4', acc: '#ff6b2c', low: '#12343b', num: '15', rim: '#e9e7df' },
     ] },
   delta: { id: 'delta', name: 'Lanzia Delta Integral', short: 'Delta', note: 'Legenda rajdów z 1987 roku: krótki hatchback z turbo i napędem 4x4', body: 891, wb: 2.48, cg: 0.52, tw: 1.44, L: 3.90, W: 1.70, H: 1.38, wheelR: 0.308, steer: 0.63, brake: 1, grip: 1, cost: 7000,
     stock: { engine: 'r4t', stage: 0, turbo: 't1', boost: 0.7, gearbox: 'g5', top: 215, susp: 'mac', ride: 0, stiff: 105, drive: 'awd', split: 50 }, look: { wing: 1, pods: 0 },
     liveries: [
-      { name: 'Biel', body: '#f1efe9', roof: '#f1efe9', acc: '#c8201f', low: '#1d2f63', num: '4', rim: '#f0eee6' },
+      { name: 'Seryjna czerwień', body: '#c4121c', roof: '#c4121c', acc: '#f2ede0', low: '#c4121c', num: '1', rim: '#dfe1e3', stock: true },
       { name: 'Czerwień', body: '#a5141b', roof: '#a5141b', acc: '#f2ede0', low: '#1a1b1f', num: '1', rim: '#e9e7df' },
       { name: 'Granat', body: '#1b2947', roof: '#1b2947', acc: '#f2b632', low: '#10131f', num: '12', rim: '#c9ccd0' },
+      { name: 'Biel', body: '#f1efe9', roof: '#f1efe9', acc: '#c8201f', low: '#1d2f63', num: '4', rim: '#f0eee6' },
     ] },
   // rear: silnik za tylną osią, więc nadwozie, komora, napęd i środek masy są ułożone odwrotnie
   p911: { id: 'p911', name: 'Porsza 911', short: '911', note: 'Rajdówka z lat 80.: bokser chłodzony powietrzem z tyłu, napęd na tył', body: 880, wb: 2.272, cg: 0.43, tw: 1.45, L: 4.235, W: 1.65, H: 1.32, wheelR: 0.31, steer: 0.6, brake: 1.03, grip: 1, cost: 8000, rear: true,
     stock: { engine: 'b6', stage: 0, turbo: 'none', boost: 0, gearbox: 'g5', top: 215, susp: 'semi', ride: 0, stiff: 105, drive: 'rwd', split: 40 }, look: { wing: 1, pods: 0 },
     liveries: [
-      { name: 'Biel', body: '#f2f0ea', roof: '#f2f0ea', acc: '#d3231f', low: '#1c2c63', num: '9', rim: '#e9e7df' },
+      { name: 'Seryjna biel', body: '#f4f3ef', roof: '#f4f3ef', acc: '#17181b', low: '#f4f3ef', num: '9', rim: '#1b1c1f', stock: true },
       { name: 'Zieleń', body: '#1e5a46', roof: '#1e5a46', acc: '#f1d24a', low: '#10261f', num: '3', rim: '#c9ccd0' },
       { name: 'Smoła', body: '#15161a', roof: '#15161a', acc: '#e0a526', low: '#15161a', num: '11', rim: '#b08a45' },
+      { name: 'Biel z pasami', body: '#f2f0ea', roof: '#f2f0ea', acc: '#d3231f', low: '#1c2c63', num: '9', rim: '#e9e7df' },
     ] },
-  quattro: { id: 'quattro', name: 'Auda Kwatro', short: 'Kwatro', note: 'Coupé z turbo i napędem 4x4', body: 938, wb: 2.524, cg: 0.52, tw: 1.47, L: 4.404, W: 1.723, H: 1.344, wheelR: 0.315, steer: 0.6, brake: 1, grip: 0.99, cost: 6000,
-    stock: { engine: 'r5', stage: 0, turbo: 't1', boost: 0.65, gearbox: 'g5', top: 210, susp: 'mac', ride: 0, stiff: 100, drive: 'awd', split: 50 }, look: { wing: 1, pods: 0 },
+  quattro: { id: 'quattro', name: 'Auda Kwatro', short: 'Kwatro', note: 'Coupé z turbo i napędem 4x4', body: 938, wb: 2.524, cg: 0.52, vwb: 2.3, tw: 1.47, L: 4.404, W: 1.723, H: 1.344, wheelR: 0.315, steer: 0.6, brake: 1, grip: 0.99, cost: 6000,
+    stock: { engine: 'r5', stage: 0, turbo: 't1', boost: 0.65, gearbox: 'g5', top: 210, susp: 'mac', ride: 0, stiff: 100, drive: 'awd', split: 50 }, look: { wing: 2, pods: 4 },
     liveries: [
-      { name: 'Biel', body: '#eeece4', roof: '#eeece4', acc: '#c8321f', low: '#e6b22c', num: '10', rim: '#eceae2' },
+      { name: 'Biel rajdowa', body: '#f2f1ec', roof: '#f2f1ec', acc: '#d0202a', low: '#f2f1ec', s2: '#f4c20d', num: '1', rim: '#f4f3ee' },
       { name: 'Mars', body: '#a81e1c', roof: '#a81e1c', acc: '#f2efe6', low: '#a81e1c', num: '2', rim: '#c9ccd0' },
       { name: 'Miód', body: '#f0a818', roof: '#23262e', acc: '#ffffff', low: '#23262e', num: '7', rim: '#e9e7df' },
     ] },
@@ -261,7 +264,7 @@ export function buildSpec(p) {
   const m = Math.round(b.body + E.mass + T.mass + X.mass + U.mass + D.mass + Q.mass + Eh.mass + In.mass + Br.mass + Ty.mass + Co.mass + Cl.mass + Df.mass - EXTRA_MASS + LIGHTS[p.light].mass + Kt.mass) + p.ballast, load = GEAR + p.ballast, red = E.red + STAGES[p.stage].red + Cu.red, s = p.stiff / 100, ride = p.ride / 1000, top = p.top / 3.6;
   // cięższy silnik przesuwa środek masy do przodu
   const cg0 = clamp(b.cg + (b.rear ? -1 : 1) * (E.mass + Q.mass - ENGINES[b.stock.engine].mass) / (m - p.ballast) * 0.45, Math.min(0.46, b.cg - 0.03), 0.56), cg = cg0 + load * p.lz / 100 / m / b.wb;
-  const spec = { id: b.id, base: b.id, rear: !!b.rear, swh: p.swh, trim: p.trim, name: p.name, m, wb: b.wb, cg, cg0, cgx: -load * p.lx / 100 / m, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
+  const spec = { id: b.id, base: b.id, rear: !!b.rear, swh: p.swh, trim: p.trim, name: p.name, m, wb: b.wb, vwb: b.vwb ?? b.wb, cg, cg0, cgx: -load * p.lx / 100 / m, bodyCg: b.cg, tw: b.tw + Kt.tw, h: 0.5 + ride, ride, L: b.L, bodyW: b.W, kitW: Kt.tw / 2, W: b.W + Kt.tw, H: b.H, wheelR: b.wheelR, steer: b.steer, brake: b.brake * Br.k, brakeLim: Br.lim, brakePen: Br.pen, sum: Ty.sum, mud: Ty.mud, sand: Ty.sand, snow: Ty.snow, ice: Ty.ice, aero: Kt.aero, cd: 0.5 + Kt.cd, grip: b.grip * U.grip * (1 - ride * 0.5), drvLim: Df.lim, drvPen: Df.pen, rearBias: U.rear * Df.rear * (p.drive === 'awd' ? 1.005 : 0.99),
     idle: E.idle, redline: red, cyl: E.cyl, snd: E.snd, vg: X.r.map((r) => r * top), shiftT: X.shift * Cl.k, cap: X.cap, boost: p.boost, turbo: p.turbo, lag: T.lag * Eh.lag, hold: Cu.lag || 0, pops: !!Cu.pops, intake: In.hi, gbx: X.shift < 0.2 ? 1 : 0, psc: p.psc, sc: Q.type || null, exh: Eh.lvl, press: +(p.boost + p.psc).toFixed(2), front: p.drive === 'awd' ? p.split / 100 : 0, lock: p.drive === 'awd' ? p.lock / 100 : 0,
     torque: (rpm) => naTorque(p.engine, p.stage, rpm) * Eh.k * Cu.k * Co.k * (In.k + In.hi * clamp(rpm / red, 0, 1) ** 2) * (1 - Q.loss * clamp(rpm / red, 0, 1)), scp: (rn) => p.psc * scAt(p.sc, rn), spool: (rn) => spoolAt(p.turbo, rn),
     drift: { angle: p.da * Math.PI / 180, hand: p.dh / 100, air: +((p.dp - DRIFT0.dp) / 0.7).toFixed(3), caster: (p.dc - DRIFT0.dc) / 3, diff: p.dd / 100 },
