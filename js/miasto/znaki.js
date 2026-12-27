@@ -9,7 +9,7 @@ export function corners(T) {
   const out = [], seen = [], p = {}; for (const nd of Object.values(T.nodes)) {
     const by = new Map(); for (const u of nd.use) for (const d of [-9, 9]) { const r = T.roads[u.st], q = u.q + d; if (q < r.a || q >= r.b || r.S.k === 's' || T.hov[q]) continue; const n = T.streetAt(q); if (n && !by.has(n)) by.set(n, T.h[q]); } if (by.size < 2) continue;
     if (seen.some((s) => (s.x - nd.x) ** 2 + (s.z - nd.z) ** 2 < 900 && [...by.keys()].every((n) => s.n.has(n)))) continue; let best = null;
-    for (let r = 5; r < 22 && !best; r += 1.5) for (let i = 0; i < 12; i++) { const a = i * 0.5236 + 0.3, x = nd.x + Math.cos(a) * r, z = nd.z + Math.sin(a) * r, e = T.edgeAt(x, z); if (e > 0.7 && e < 1.7 && T.urbanAt(x, z) > 0.5 && !T.rail(x, z)) { best = [x, z]; break; } } if (!best) continue;
+    for (let r = 5; r < 22 && !best; r += 1.5) for (let i = 0; i < 12; i++) { const a = i * 0.5236 + 0.3, x = nd.x + Math.cos(a) * r, z = nd.z + Math.sin(a) * r, e = T.edgeAt(x, z); if (e > 0.7 && e < 1.7 && T.urbanAt(x, z) > 0.5 && !T.rail(x, z) && !T.onDeck(x, z)) { best = [x, z]; break; } } if (!best) continue;
     seen.push({ x: nd.x, z: nd.z, n: new Set(by.keys()) }); out.push({ x: best[0], z: best[1], y: T.groundAt(best[0], best[1]), l: [...by].slice(0, 3) });
   } return out;
 }
