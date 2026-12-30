@@ -15,7 +15,7 @@ const VIEW = { rad: 'front', cool: 'front', eng: 'bay', gear: 'under', clutch: '
 export class Faults {
   constructor(shop) { this.s = shop; this.sel = null; }
   // w pucharze liczy się stan z pucharu, a naprawia go tylko serwis między odcinkami
-  cup(p) { const C = this.s.db.cup; return this.s.S.mode === 'cup' && C && C.dmg && C.car === p.id && !over(C) ? C : null; }
+  cup(p) { const C = this.s.db.cup; return this.s.S.mode === 'cup' && C && !C.stock && C.dmg && C.car === p.id && !over(C) ? C : null; }
   dmg(p = this.s.p) { return this.cup(p)?.dmg || this.s.modes().damage(p.id); }
   // najpierw to, co nie pozwala wyjechać, potem uszkodzenia od najgorszych, na końcu zużycie
   list(p = this.s.p) {

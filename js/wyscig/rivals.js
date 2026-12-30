@@ -15,8 +15,8 @@ export const slot = (T, i) => [T.startS - 8.5 * (i >> 1), i & 1 ? 1.75 : -1.75];
 export class Rivals {
   constructor(engine) { this.g = engine; this.all = []; this.out = []; this.seq = 0; this.got = new Map(); this.quiet = new Map(); }
   // spis: [{ id, name, build, bot: poziom | 0, slot, frail }]
-  set(list) {
-    this.clear(); for (const o of list.slice(0, MAX - 1)) this.add(o);
+  set(list, max = MAX - 1) {
+    this.clear(); for (const o of list.slice(0, max)) this.add(o);
     this.out = []; this.got.clear(); this.quiet.clear();
   }
   // w mieście znajomi wjeżdżają i znikają w trakcie jazdy, więc auto można dołożyć w każdej chwili
@@ -67,6 +67,12 @@ export class Rivals {
     const C = h.to === this.me ? me : this.find(h.to)?.drive ? this.find(h.to).C : null; if (!C || !Array.isArray(h.J) || !Array.isArray(h.l)) return false;
     if (now - (this.got.get(h.by) ?? -1e9) < 260) return false; const J = [0, 1, 2].map((i) => clamp(+h.J[i] || 0, -40000, 40000)), [x, z] = [clamp(+h.l[0] || 0, -1.2, 1.2), clamp(+h.l[1] || 0, -2.6, 2.6)], R = C.R, r = [R[0] * x + R[2] * z, -0.06, R[6] * x + R[8] * z];
     push(C, J, r); bump(C, C.p.map((v, i) => v + r[i]), J); this.got.set(h.by, now); return true;
+  }
+  // Gracz jest na mecie, a bot jeszcze nie: jego czas liczy się od razu, przejazdem kopii auta do końca (bez zderzeń).
+  eta(r, t) {
+    if (r.fin) return r.fin; const { T, world } = this.g, C = structuredClone({ ...r.C, track: null, spec: null }); C.track = T; C.spec = r.C.spec; C.lane = 0; const drive = makeBot(T, C.spec, r.skill);
+    let n = 0, still = 0; for (; C.s <= T.finishS && n < 900 / STEP; n++) { stepCar(C, drive(C, STEP), STEP, world); still = C.speed < 2 || Math.abs(C.d) > C.hw + 12 || C.R[4] < 0.3 ? still + STEP : 0; if (still > 5) { still = 0; placeCar(C, Math.max(T.startS, C.s), 0); } }
+    return t + n * STEP;
   }
   // ---------- stan z sieci ----------
   static pack(C, fin) { const f = (v, n) => +v.toFixed(n); return [...C.p.map((v) => f(v, 2)), ...C.q.map((v) => f(v, 4)), ...C.v.map((v) => f(v, 2)), ...C.w.map((v) => f(v, 2)), f(C.steer, 2), Math.round(C.rpm), (C.brakeIn > 0.1 ? 1 : 0), f(C.s, 0), fin ? f(fin, 2) : 0]; }
