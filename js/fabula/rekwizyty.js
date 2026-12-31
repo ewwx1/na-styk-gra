@@ -3,8 +3,8 @@ import * as THREE from '../../vendor/three.module.js';
 const BASE = new URL('../../fabula/', import.meta.url);
 const get = async (name, how) => { const r = await fetch(new URL(name, BASE)); if (!r.ok) throw new Error(`Brak pliku ${name}`); return r[how](); };
 
-export async function loadProps() {
-  const meta = await get('rekwizyty.json', 'json'), bin = await get('rekwizyty.bin', 'arrayBuffer'), TL = new THREE.TextureLoader(), view = (T, [at, len]) => new T(bin, at, len / T.BYTES_PER_ELEMENT), out = {};
+export async function loadProps(set = 'rekwizyty') {
+  const meta = await get(set + '.json', 'json'), bin = await get(set + '.bin', 'arrayBuffer'), TL = new THREE.TextureLoader(), view = (T, [at, len]) => new T(bin, at, len / T.BYTES_PER_ELEMENT), out = {};
   const load = async (n, srgb) => { if (!n) return null; const t = await TL.loadAsync(new URL(n, BASE).href); t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   await Promise.all(Object.entries(meta).map(async ([id, m]) => {
     const mats = {};

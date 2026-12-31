@@ -9,6 +9,7 @@ import { Voice, mouths } from './dzwiek.js';
 import { loadProps } from './rekwizyty.js';
 import { Repair } from './naprawa.js';
 import { Crash } from './wypadek.js';
+import { Drive } from './jazda.js';
 
 const NOIN = { gas: 0, brake: 0, steer: 0, hand: 1 };
 export const JOBS = { kolo: ['Koło przednie', 8], zawieszenie: ['Zawieszenie', 9], skrzynia: ['Skrzynia biegów', 11] };
@@ -24,7 +25,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 class Quit extends Error {}
 
 export class Prolog {
-  constructor({ g, snd, onExit }) { Object.assign(this, { g, snd, onExit, waits: [], t: 0, actors: {}, driving: false, acc: 0 }); }
+  constructor({ g, snd, onExit, io }) { Object.assign(this, { g, snd, onExit, io, waits: [], t: 0, actors: {}, driving: false, acc: 0 }); }
 
   async open(progress = () => {}) {
     const g = this.g, T = g.T; g.story = this; this.ui(); this.voice = new Voice(this.snd); this.flares = g.show.flares; g.show.flares = []; g.props.crowd(false);
@@ -38,16 +39,17 @@ export class Prolog {
     this.beam = g.beam?.intensity; this.fill = g.fill?.intensity; this.headlamps(false); progress(0.3);
     let n = 0; await Promise.all(['szef', 'lena', 'marek'].map(async (who) => { const a = this.actors[who] = await loadActor(who); this.group.add(a.root); a.root.visible = false; progress(0.3 + (++n) * 0.18); }));
     await Promise.all(Object.keys(LINES).map((k) => this.voice.load('fabula/' + k)));
-    if (this.dead) return; this.car.wheels.reduce((best, w) => { const p = w.g.getWorldPosition(new THREE.Vector3()).sub(this.F.A), s = p.dot(this.F.rt) + p.dot(this.F.fw) * 0.5; if (!best || s > best[0]) { this.off = w; return [s]; } return best; }, null);
+    if (this.dead) return; this.snd.engine({ ...g.car.spec, snd: 'r6', cyl: 6 }); this.car.wheels.reduce((best, w) => { const p = w.g.getWorldPosition(new THREE.Vector3()).sub(this.F.A), s = p.dot(this.F.rt) + p.dot(this.F.fw) * 0.5; if (!best || s > best[0]) { this.off = w; return [s]; } return best; }, null);
     g.r.compile(g.scene, g.cam); progress(1);
     this.run().catch((e) => { if (!(e instanceof Quit)) { console.error(e); this.close(); } });
   }
 
   // ---------- klatka ----------
   frame(dt) {
-    this.t += dt; this.shot.t += dt; const g = this.g, C = g.car;
+    const g = this.g, C = g.car; if (this.drive?.paused) return; this.t += dt; this.shot.t += dt;
     this.fix?.frame(dt);
     if (this.crash) this.crash.frame(dt);
+    else if (this.drive) this.drive.frame(dt);
     else if (this.driving) {
       this.acc += dt; let k = 0; while (this.acc >= STEP && k++ < 14) { this.acc -= STEP; g.save(); let inp = this.go ? this.bot(C, STEP) : NOIN; if (this.flat) inp = { ...inp, gas: 1, brake: 0, hand: 0 }; stepCar(C, inp, STEP, g.world); } if (k >= 14) this.acc = 0; g.acc = this.acc;
       for (const w of this.car.wheels) w.g.rotation.x += (C.fwd || 0) * dt / w.R;
@@ -139,10 +141,8 @@ export class Prolog {
     this.cut({ car: [-2.0, 0.45, 4.6], to: [-1.5, 0.55, 3.7], fov: 34, dur: 4.5 }); this.fade(false, 0.5); await this.wait(0.5); await v.play('fabula/v6-rozruch', { gain: 0.9 }); await this.wait(1.1); this.lights('lamps'); await this.wait(0.4); this.headlamps(true); this.lights(true); await this.wait(2.2);
     this.driving = true; this.go = false; this.bot = makeBot(this.g.T, this.g.car.spec, 0.82); this.acc = 0;
     const eye = F.at(2.8, 1.1, -7); this.cut({ eye, fov: 38, fov2: 27, dur: 5 }); await this.wait(0.4); this.go = true; await v.play('fabula/v6-rusza', { gain: 0.9 }); await this.wait(4.4);
-    // radio nad odcinkiem
-    this.service.group.visible = false; this.flood(null); const g = this.g, C = g.car, eng = await v.play('fabula/v6-jazda', { gain: 0.9, loop: true }), road = await v.play('loop-gravel-1', { gain: 0.35, loop: true });
-    this.jump(612, 27); this.cut({ car: [2.3, 1.1, -5.6], to: [-1.9, 0.8, -4.3], ahead: 2, lit: [2.4, 1.5, -4.2, 5], fov: 46, dur: 6 }); await this.wait(0.6); await this.say('r1'); await this.wait(0.6);
-    this.cut({ car: [-4.4, 0.7, 4.4], to: [-3.8, 1.0, 2.0], ahead: 0.3, lit: [-3.4, 1.7, 1.6, 9], fov: 40, dur: 5 }); await this.say('r2'); await this.wait(0.5);
+    // gracz prowadzi jako Lena; radio odzywa się na międzyczasach
+    await this.fade(true, 0.35); this.service.group.visible = false; this.flood(null); await this.ride(); const g = this.g, eng = await v.play('fabula/v6-jazda', { gain: 0.9, loop: true }), road = await v.play('loop-gravel-1', { gain: 0.35, loop: true });
     await this.accident(eng, road); await this.wait(0.5); v.noise(0.12, { lo: 500, hi: 6000, gain: 0.2 }); await this.say('r4');
     // z powrotem w serwisie
     this.service.group.visible = true; this.service.props.visible = true; this.flood('serwis'); this.crash.phase = 'idle'; this.crash.steam = false; this.crash.shake = 0; g.mesh.root.visible = false; this.headlamps(false);
@@ -152,6 +152,11 @@ export class Prolog {
     this.onDone?.({ left: this.left, answer: this.answer }); await this.end(); this.close();
   }
 
+  async ride() {
+    const d = this.drive = new Drive(this, this.io); this.fade(false, 0.5); this.title('LENA', 'Ostatni odcinek. Teraz Ty prowadzisz'); this.wait(2.6).then(() => { this.title(); if (this.drive === d) d.hint(help, 5); }, () => {});
+    const help = this.io.pad ? 'Gaz i skręt pod kciukami. Prowadzenie wisi na czterech sekundach.' : 'Strzałki lub WSAD, spacja: ręczny, R: powrót na drogę, T: kamera, Esc: pauza';
+    try { await new Promise((ok, no) => { this.cancel = () => no(new Quit()); d.done = ok; }); if (d.calls) await d.calls; } finally { this.caption(); this.title(); d.close(); this.drive = null; }
+  }
   // gracz sam dokręca śruby; zegar serwisu idzie za robotą, nie za czasem na ścianie
   async repair(job, from, to, first) {
     const f = this.fix = new Repair(this, job); this.cut(f.shot); this.clock(() => { const m = lerp(from, to, f.part); if (m <= 5 && !first && !this.five) { this.five = this.say('b3'); this.five.catch(() => {}); } return m; }, null, 0, JOBS[job][0]); if (first) this.caption('Przytrzymaj na śrubie i puść w zielonym polu. Klawiatura: spacja.');
@@ -217,10 +222,10 @@ export class Prolog {
     const bar = el('div', 'bar'), skip = el('button', null, 'Dalej'), out = el('button', null, 'Menu'); skip.onclick = () => this.skip(); out.onclick = () => this.close(); bar.append(skip, out);
     for (const e of [this.titleEl, this.capEl, this.subEl, this.clockEl, this.box]) e.hidden = true;
     r.append(this.veil, this.titleEl, this.capEl, this.subEl, this.clockEl, this.box, bar); document.body.append(r);
-    this.key = (e) => { if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.close(); } else if (this.fix && e.code === 'Space') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.fix.press(); } else if ((e.code === 'Space' || e.code === 'Enter') && !this.box.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.skip(); } };
+    this.key = (e) => { if (this.drive) this.drive.keydown(e); else if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.close(); } else if (this.fix && e.code === 'Space') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.fix.press(); } else if ((e.code === 'Space' || e.code === 'Enter') && !this.box.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.skip(); } };
     this.keyUp = (e) => { if (e.code === 'Space' && this.fix) { e.preventDefault(); this.fix.release(); } }; addEventListener('keydown', this.key, true); addEventListener('keyup', this.keyUp, true);
   }
-  skip() { if (this.fix) return this.fix.all(); const w = this.waits.slice().sort((a, b) => a.t - b.t).pop(); if (w) this.done(w); }
+  skip() { if (this.fix) return this.fix.all(); if (this.drive) { this.drive.pause(false); return this.drive.finish(); } const w = this.waits.slice().sort((a, b) => a.t - b.t).pop(); if (w) this.done(w); }
   fade(on, sec) { this.veil.style.transitionDuration = sec + 's'; this.veil.classList.toggle('on', on); return this.wait(sec); }
   title(a, b) { this.titleEl.hidden = !a; if (a) this.titleEl.replaceChildren(el('b', null, a), el('span', null, b)); }
   caption(t) { this.capEl.hidden = !t; this.capEl.textContent = t || ''; }

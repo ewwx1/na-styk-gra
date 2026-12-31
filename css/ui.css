@@ -370,5 +370,16 @@ body p.fx { margin: 5px 0 0; font-size: 12px; opacity: .72; }
 #story .bolts .done{pointer-events:none}
 #story .bolts .done .ok,#story .bolts .done .bg{stroke:none}
 #story .bolts .done .run{stroke:#37c26a}
+#story .pace{position:absolute;left:calc(50% - 52px);top:20px;display:flex;gap:8px;align-items:flex-start}
+#story .gauge{position:absolute;right:20px;top:20px;background:#14161be6;padding:6px 20px 8px;min-width:132px;text-align:right;clip-path:polygon(0 0,100% 0,100% 80%,92% 100%,0 100%)}
+#story .gauge b{display:block;font-size:60px;line-height:1;font-variant-numeric:tabular-nums}
+#story .gauge small{font-size:18px;color:#b4b4ba}
+#story .gauge.low small{color:#ff7a5c}
+#story.jazda .sub{left:20px;right:auto;top:20px;bottom:auto;width:min(34vw,420px);padding:8px 20px 12px 16px}
+#story.jazda .sub p{font-size:clamp(18px,2.2vw,25px)}
+#story.jazda .ttl{top:21%}
+#story.jazda .cap{bottom:auto;top:42%;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:88vw;background:#14161bcc;padding:4px 18px 7px;font-size:clamp(18px,2.6vw,26px);clip-path:polygon(0 0,98% 0,100% 100%,2% 100%)}
+@media(max-aspect-ratio:1/1){#story.jazda .sub{top:170px;width:calc(100vw - 80px)}#story .gauge{top:auto;bottom:260px}}
+body.touch #story.jazda .bar{bottom:auto;top:132px}
 #story .bar{position:absolute;right:16px;bottom:12px;display:flex;gap:8px;pointer-events:auto}
 #story .bar button{opacity:.75}
