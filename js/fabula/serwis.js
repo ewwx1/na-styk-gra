@@ -9,7 +9,7 @@ export function frame(T, pos, quat) {
 }
 
 export function buildService(F, R) {
-  const group = new THREE.Group(), props = new THREE.Group(), lamps = []; group.add(props);
+  const group = new THREE.Group(), props = new THREE.Group(), rig = new THREE.Group(), lamps = []; group.add(props);
   const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...o });
   const mesh = (into, geo, m, x, y, z, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); F.at(x, y, z, o.position); o.rotation.set(0, F.yaw + ry, rz, 'YXZ'); o.castShadow = o.receiveShadow = true; into.add(o); return o; };
   const steel = std('#2a2c30', { metalness: 0.7, roughness: 0.4 }), black = std('#0e0e10', { roughness: 0.95 });
@@ -19,13 +19,13 @@ export function buildService(F, R) {
     const P = F.at(x, h + 0.08, z), T = F.at(tx, 0.6, tz), head = new THREE.Group(); head.position.copy(P); head.lookAt(T); group.add(head);
     head.add(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.12), steel));
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.18), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 9.5, 4.5) })); glass.position.z = 0.065; head.add(glass);
-    const s = new THREE.SpotLight(0xffc887, int, 22, 0.95, 0.85, 1.5); s.position.copy(P).addScaledVector(T.clone().sub(P).normalize(), 0.14); s.target.position.copy(T); group.add(s, s.target);
+    const s = new THREE.SpotLight(0xffc887, int, 22, 0.95, 0.85, 1.5); s.position.copy(P).addScaledVector(T.clone().sub(P).normalize(), 0.14); s.target.position.copy(T); rig.add(s, s.target);
     if (shadow) { s.castShadow = true; s.shadow.mapSize.set(1024, 1024); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.02; s.shadow.radius = 4; }
     lamps.push(s);
   };
   lamp(4.0, -1.1, 0.7, 0.8, 52, 2.5, true); lamp(-3.6, 1.8, 0, 0.3, 42, 2.4, true); lamp(2.2, 5.4, 0.9, 1.4, 26, 2.2, false);
   // miękkie doświetlenie twarzy; przesuwane za kamerą w zbliżeniach
-  const key = new THREE.PointLight(0xffd9b0, 0, 6, 2); group.add(key);
+  const key = new THREE.PointLight(0xffd9b0, 0, 6, 2); rig.add(key);
   // model z rekwizytów; leżącą oponę kładzie się obrotem wokół x
   const put = (id, x, y, z, ry = 0, rx = 0) => { const o = R[id](); F.at(x, y, z, o.position); o.rotation.set(rx, F.yaw + ry, 0, 'YXZ'); props.add(o); return o; };
   const tyre = (x, y, z, flat = true) => put('opona', x, flat ? y - 0.015 : y, z, flat ? x + y * 7 : 1.45, flat ? Math.PI / 2 : -0.12);
@@ -44,5 +44,5 @@ export function buildService(F, R) {
   box(1.93, 0.14, 3.02, 0.03, og, 0, 1.02, -0.55); box(1.6, 0.05, 2.4, 0.01, std('#33363c', { metalness: 0.8 }), 0, 2.3, -0.55);
   for (let i = 0; i < 3; i++) { const [x, z] = P(0, -1.4 + i * 0.7); mesh(group, new THREE.TorusGeometry(0.24, 0.1, 12, 28), black, x, 2.42, z, ry, Math.PI / 2); }
   for (const lz of [-1.35, 1.3]) for (const sx of [-0.88, 0.88]) { const [x, z] = P(sx, lz); mesh(group, new THREE.CylinderGeometry(0.34, 0.34, 0.24, 28), black, x, 0.34, z, ry, Math.PI / 2); }
-  return { group, props, lamps, key };
+  return { group, rig, props, lamps, key };
 }

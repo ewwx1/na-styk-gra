@@ -5,6 +5,9 @@ const get = async (name, how) => { const r = await fetch(new URL(name, BASE)); i
 const VIS = ['00_Sil', '01_PP', '02_FF', '03_TH', '04_DD', '05_KK', '06_CH', '07_SS', '08_nn', '09_RR', '10_aa', '11_E', '12_I', '13_O', '14_U'];
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), va = new THREE.Vector3(), vb = new THREE.Vector3();
 
+// wagi są zapisane w bajtach; suma musi dać dokładnie 1, bo ułamek procenta przesuwa wierzchołek twarzy o centymetr
+const weights = (b) => { const w = new Float32Array(b.length); for (let i = 0; i < b.length; i += 4) { const s = b[i] + b[i + 1] + b[i + 2] + b[i + 3] || 1; for (let c = 0; c < 4; c++) w[i + c] = b[i + c] / s; } return w; };
+
 export async function loadActor(who) {
   const meta = await get(who + '.json', 'json'), bin = await get(who + '.bin', 'arrayBuffer'), TL = new THREE.TextureLoader();
   const view = (T, [at, len]) => new T(bin, at, len);
@@ -12,7 +15,7 @@ export async function loadActor(who) {
   const mats = {};
   for (const [name, t] of Object.entries(meta.tex)) {
     const hair = /opacity/.test(name), m = new THREE.MeshStandardMaterial({ map: t.color ? await load(t.color, true) : null, normalMap: t.normal ? await load(t.normal) : null, roughness: /head/.test(name) ? 0.7 : 0.86, metalness: 0, envMapIntensity: 0.7 });
-    if (hair) { m.alphaTest = 0.3; m.side = THREE.DoubleSide; } m.name = name; mats[name] = m;
+    if (hair) { m.transparent = true; m.alphaTest = 0.08; m.side = THREE.DoubleSide; } m.name = name; mats[name] = m;
   }
   const bones = meta.bones.map((b) => { const o = new THREE.Bone(); o.name = b.n; o.position.fromArray(b.t); o.quaternion.fromArray(b.q); o.scale.fromArray(b.s); return o; });
   const rig = new THREE.Group(); rig.position.fromArray(meta.root.t); rig.quaternion.fromArray(meta.root.q); rig.scale.fromArray(meta.root.s);
@@ -25,7 +28,7 @@ export async function loadActor(who) {
     g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from({ length: nor.length / 4 * 3 }, (_, i) => nor[(i / 3 | 0) * 4 + i % 3] / 127), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(view(Float32Array, p.uv), 2));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(view(Uint8Array, p.si)), 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(sw, (v) => v / 255), 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(weights(sw), 4));
     g.setIndex(new THREE.BufferAttribute(view(Uint16Array, p.index), 1));
     const dict = {};
     if (p.morphs.length) {
@@ -37,8 +40,11 @@ export async function loadActor(who) {
     model.add(mesh); mesh.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4().fromArray(p.bind));
     mesh.dict = dict; meshes.push(mesh);
   }
+  // ruchy nagrano na innej twarzy: jej kości (powieki, usta, policzki, oczy) zostają w spoczynku tej postaci, mimikę robią morfy
+  const face = new Set(); bones.find((b) => /Head$/.test(b.name)).traverse((b) => face.add(b)); face.delete(bones.find((b) => /Head$/.test(b.name)));
+  const own = (n) => { const b = bones.find((b) => b.name === n); return face.has(b) ? null : b; };
   const moves = {};
-  for (const [id, m] of Object.entries(meta.moves)) moves[id] = { fps: m.fps, n: m.frames, rot: m.rot.map((n) => bones.find((b) => b.name === n)), mv: m.mv.map((n) => bones.find((b) => b.name === n)), q: view(Int16Array, m.q), p: view(Float32Array, m.p) };
+  for (const [id, m] of Object.entries(meta.moves)) moves[id] = { fps: m.fps, n: m.frames, rot: m.rot.map(own), mv: m.mv.map((n) => bones.find((b) => b.name === n)), q: view(Int16Array, m.q), p: view(Float32Array, m.p) };
   return new Actor(root, model, bones, meshes, moves);
 }
 
@@ -79,6 +85,8 @@ class Actor {
     this.root.worldToLocal(hip); this.model.position.set(-hip.x, this.root.position.y - lo, -hip.z);
   }
   head(out = new THREE.Vector3()) { this.root.updateMatrixWorld(true); return this.bone(/Head$/).getWorldPosition(out).add(va.set(0, 0.07, 0)); }
+  // pochylenie tułowia o kąt wokół osi świata
+  lean(axis, angle) { const b = this.bone(/Spine1?$/); b.updateWorldMatrix(true, false); const pq = b.parent.getWorldQuaternion(new THREE.Quaternion()), wq = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(qa.setFromAxisAngle(axis, angle)); b.quaternion.copy(pq.invert().multiply(wq)); b.updateWorldMatrix(false, true); }
   // prawa ręka sięga do punktu (np. dachu), łokieć w stronę `pole`; `w` to siła
   reach(target, pole, w = 1) {
     const u = this.bone(/R.?UpperArm$/), f = this.bone(/R.?Forearm$/), h = this.bone(/R.?Hand$/); if (!u || !f || !h || w <= 0) return;

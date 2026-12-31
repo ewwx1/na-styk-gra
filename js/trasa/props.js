@@ -127,12 +127,14 @@ export function buildProps(T, L, world, uniforms, tex) {
   const tv = new THREE.Vector3(); let last = [];
   return {
     group: grp, posts, waters, people, far: 62,
+    // tryb fabularny ma własnych ludzi, więc proste sylwetki kibiców schodzą z planu
+    crowd(on) { this.nobody = !on; for (const G of groups.values()) G.m.visible = on; },
     hitPost(i, v) { const p = posts[i]; p.down = true; p.t = 0; p.v.set(v[0] * 0.85 + (Math.random() - 0.5) * 3, 3.2 + Math.random() * 2, v[2] * 0.85 + (Math.random() - 0.5) * 3); p.w.set(Math.random() * 10 - 5, Math.random() * 12 - 6, Math.random() * 10 - 5); },
     reset() { for (const p of posts) { p.down = false; p.m.position.copy(p.home); p.m.rotation.set(0, p.ry, 0); } },
     update(dt, car) {
       for (const p of posts) if (p.down && p.t < 4) { p.t += dt; p.v.y -= 9.8 * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += p.w.x * dt; p.m.rotation.y += p.w.y * dt; p.m.rotation.z += p.w.z * dt; const g = T.heightAt(p.m.position.x, p.m.position.z) + 0.08; if (p.m.position.y < g) { p.m.position.y = g; p.v.y *= -0.3; p.v.x *= 0.6; p.v.z *= 0.6; p.w.multiplyScalar(0.5); if (p.t > 1) p.m.rotation.z += (Math.PI / 2 - p.m.rotation.z) * Math.min(1, dt * 6); } }
       // co jest dalej niż 800 m, ma na ekranie kilka pikseli, więc nie jest rysowane
-      if (car && !(this.fr = ((this.fr | 0) + 1) % 20)) for (const m of grp.children) { const b = m.boundingSphere || m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere), c = b.center, w = m.matrixWorld.elements; m.visible = Math.hypot(c.x + w[12] - car.p[0], c.z + w[14] - car.p[2]) < 800 + b.radius; }
+      if (car && !(this.fr = ((this.fr | 0) + 1) % 20)) for (const m of grp.children) { const b = m.boundingSphere || m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere), c = b.center, w = m.matrixWorld.elements; m.visible = Math.hypot(c.x + w[12] - car.p[0], c.z + w[14] - car.p[2]) < 800 + b.radius; } if (this.nobody) for (const G of groups.values()) G.m.visible = false;
       // kibice odskakują przed autem
       if (car) { for (const G of groups.values()) { const c = G.m.boundingSphere.center; G.m.castShadow = Math.hypot(c.x - car.p[0], c.z - car.p[2]) < this.far + 10; }
         for (let i = 0; i < people.length; i++) { const p = people[i], dx = p.x + p.ox - car.p[0], dz = p.z + p.oz - car.p[2], d = Math.hypot(dx, dz); if (d < 6.5) { const f = (6.5 - d) * Math.min(1, dt * 14); p.ox += (dx / (d + 0.01)) * f; p.oz += (dz / (d + 0.01)) * f; setP(p); } else if (d > 30 && (p.ox || p.oz)) { p.ox = p.oz = 0; setP(p); } } }

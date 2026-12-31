@@ -359,5 +359,16 @@ body p.fx { margin: 5px 0 0; font-size: 12px; opacity: .72; }
 #story .podpis.on b{clip-path:inset(0 0 0 0)}
 #story .ask,#story .end{background:#14161bf0}
 #story .ask{top:auto;bottom:6%;transform:translateX(-50%)}
+#story .bolts{position:absolute;inset:0;opacity:0;transition:opacity .2s}
+#story .bolts.on{opacity:1}
+#story .bolts button{position:absolute;left:0;top:0;width:76px;height:76px;padding:0;border:0;background:none;pointer-events:auto;touch-action:none;cursor:pointer;clip-path:none}
+#story .bolts circle{fill:none;stroke-width:6}
+#story .bolts .bg{stroke:#14161bcc;stroke-width:9}
+#story .bolts .ok{stroke:#37c26a}
+#story .bolts .run{stroke:#f6c420}
+#story .bolts .bad .bg{stroke:#e4452c}
+#story .bolts .done{pointer-events:none}
+#story .bolts .done .ok,#story .bolts .done .bg{stroke:none}
+#story .bolts .done .run{stroke:#37c26a}
 #story .bar{position:absolute;right:16px;bottom:12px;display:flex;gap:8px;pointer-events:auto}
 #story .bar button{opacity:.75}

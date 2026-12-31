@@ -36,6 +36,8 @@ function grid(rows, mat, parent) { // rows: tablica wierszy punktów
   rows.forEach((row) => row.forEach((q) => p.push(q.x, q.y, q.z)));
   for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; ix.push(a, a + n, a + n + 1, a, a + n + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals();
+  // blacha ma patrzeć na zewnątrz: odwrócone normalne dawały cętki cienia na prawym boku
+  { const P = g.attributes.position, N = g.attributes.normal; let out = 0; for (let i = 0; i < P.count; i++) out += P.getX(i) * N.getX(i) + (P.getY(i) - 0.5) * N.getY(i); if (out < 0) { for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]]; g.setIndex(ix); g.computeVertexNormals(); } }
   const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
 }
 const car = new THREE.Group(), wheels = []; const doors = [new THREE.Group(), new THREE.Group()];

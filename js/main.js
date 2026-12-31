@@ -64,7 +64,7 @@ async function load(id) {
   return (loading = (async () => {
     try { g.build = proj(); const bank = snd.prepare(db.projects.map(buildSpec)); await g.load(id, (p) => { $('go').textContent = (MAPS[id].city ? 'Buduję miasto ' : 'Buduję odcinek ') + Math.round(p * 100) + '%'; $('ride').firstElementChild.style.width = p * 320 + 'px'; }); await bank; hudFor(); }
     catch (e) { console.error(e); $('fail').hidden = false; $('fail').textContent = 'Nie udało się uruchomić grafiki 3D (' + e.message + '). Sprawdź, czy przeglądarka ma włączone WebGL 2.'; busy = false; return; }
-    busy = false; if (id !== modes.want()) return load(modes.want()); if (g.roam && ui === 'menu') menu(); else modes.label();
+    busy = false; if (ui !== 'story' && id !== modes.want()) return load(modes.want()); if (g.roam && ui === 'menu') menu(); else modes.label();
   })());
 }
 $('surf').onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b || b.dataset.s === S.map) return; S.map = S.surf = b.dataset.s; keep(); menu(); load(S.map); };
@@ -74,7 +74,7 @@ $('fabula').onclick = () => prolog();
 // tryb fabularny ma własny ekran; moduł i postacie wczytują się dopiero na żądanie
 async function prolog() {
   if (ui !== 'menu') return; snd.unlock(); if (busy) await loading; if (g.loading || ui !== 'menu') return; ui = 'story'; $('menu').hidden = $('panel').hidden = true; g.setGhost(null); g.rivals.clear(); const wait = $('ride'); wait.hidden = false; wait.lastElementChild.textContent = 'Fabuła: prolog';
-  const back = () => { wait.hidden = true; if (ui !== 'story') return; if (!g.loading) g.setCar(proj()); toMenu(); };
+  const back = () => { wait.hidden = true; if (ui !== 'story') return; if (!g.loading) g.setCar(proj()); snd.setVol(S.vol); toMenu(); load(modes.want()); };
   try {
     const { Prolog } = await import('./fabula/prolog.js'); await load('bory2'); const story = new Prolog({ g, snd, onExit: back }); story.onDone = (r) => { db.story = { ...db.story, prologue: r }; keep(); };
     await story.open((p) => { wait.lastElementChild.textContent = `Fabuła: prolog ${Math.round(p * 100)}%`; }); wait.hidden = true;
