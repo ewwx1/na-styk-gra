@@ -137,6 +137,7 @@ export class Engine {
   frame(dt, now) {
     if (this.loading || !this.scene) return; if (this.later) this.resize(); dt = Math.min(dt, 0.1); this.time += dt; this.uniforms.uT.value = this.time % 3600;
     if (this.mode === 'garage') { this.garage.frame(dt); this.post.blur = 0; this.post.mat.uniforms.uHit.value = 0; this.post.mat.uniforms.uMn.value = 0; this.r.info.reset(); this.shoot(this.garage.scene, this.garage.cam, dt, null); this.pace(dt); return; }
+    if (this.mode === 'fabula') { this.story.frame(dt); this.visual(dt); this.draw(dt); return; }
     if (this.mode !== 'pause') this.sim(dt);
     // w pauzie obraz stoi, więc wystarcza kilka klatek na sekundę
     if (this.mode === 'pause') { if ((this.idle = (this.idle || 0) + dt) < 0.2) return; this.idle = 0; }
@@ -209,6 +210,7 @@ export class Engine {
   camera(dt, p, q) {
     const c = this.cam, C = this.car, T = this.T, f = (this._f ||= new THREE.Vector3()).set(0, 0, 1).applyQuaternion(q), v = C.v, port = clamp(1.25 - c.aspect, 0, 0.8);
     this.shake *= Math.exp(-dt * 6);
+    if (this.mode === 'fabula') { if (c.view?.enabled) c.clearViewOffset(); this.story.camera(c); return; }
     if (this.mode === 'menu') {
       if (!this.hold) this.orbit += dt * 0.16; const a = this.orbit + Math.atan2(f.x, f.z), R = 5.4 + port * 6.6, x = p.x + Math.sin(a) * R, z = p.z + Math.cos(a) * R; c.position.set(x, Math.max(p.y + 0.95, T.heightAt(x, z) + 0.5), z); this.fov = 44 + port * 6;
       this.ct.copy(p); this.ct.y += 0.12; if (this.offset) c.setViewOffset(this.W, this.H, this.offset[0] * this.W, this.offset[1] * this.H, this.W, this.H); c.fov = this.fov; c.lookAt(this.ct); c.updateProjectionMatrix(); c.updateMatrixWorld(); this.camReset = true; return;

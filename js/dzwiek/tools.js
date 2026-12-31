@@ -3,6 +3,7 @@
 import { clamp, rng } from '../noise.js';
 import { bag, impactShot, pace, vary, whineLoop } from './dsp.js';
 import { stateOf } from '../auto/used.js';
+import { swap } from './probki.js';
 
 // najpierw opór, potem gwint puszcza i śruba się obraca; przy dokręcaniu obrót zwalnia pod koniec
 export const GRIPK = 0.16; export const boltTurn = (t) => (t.off ? clamp((t.k - GRIPK) / (1 - GRIPK), 0, 1) : 1 - (1 - t.k) ** 1.7);
@@ -69,6 +70,7 @@ export class Tools {
   prepare() {
     if (!this.s.ok) return Promise.resolve(); return (this.ready ||= (async () => {
       const c = this.s.c, B = this.bank = {}, rest = pace(); for (const k in RECIPE) { const l = []; for (let i = 0; i < (TAKES[k] || 5); i++) { const d = RECIPE[k](c.sampleRate, i), b = c.createBuffer(1, d.length, c.sampleRate); b.copyToChannel(d, 0); l.push(b); await rest(); } B[k] = l; this.made++; }
+      await swap(c, B);
     })());
   }
   play(k, vol, rate = 1, wait = 0) {

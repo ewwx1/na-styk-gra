@@ -324,3 +324,40 @@ body.tor:has(#panel:not([hidden])) #lab{visibility:hidden}
 body p.fx { margin: 5px 0 0; font-size: 12px; opacity: .72; }
 
 #knock{position:fixed;left:50%;top:calc(12px + var(--et));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;width:max-content;max-width:calc(100vw - 16px);background:var(--card);color:var(--ink);box-shadow:0 8px 32px rgb(0 0 0/.5)}#knock button{min-height:40px;padding:0 16px;font-weight:600;background:var(--fill)}#knock button[data-do=admit]{background:var(--acc);color:var(--on)}
+
+/* tryb fabularny */
+#fabula{width:100%}
+#story{position:fixed;inset:0;z-index:40;pointer-events:none;color:#f4f1e8;font-family:"Saira Extra Condensed",sans-serif}
+#story [hidden]{display:none!important}
+#story .veil{position:absolute;inset:0;background:#08090c;opacity:0;transition:opacity .4s linear}
+#story .veil.on{opacity:1}
+#story .ttl{position:absolute;left:0;right:0;top:7%;text-align:center;text-shadow:0 3px 12px #000}
+#story .ttl b{display:block;font-size:min(15vw,110px);line-height:1;font-weight:800}
+#story .ttl span{font-size:28px;font-weight:700;color:#f6c420;text-transform:uppercase}
+#story .cap{position:absolute;left:0;right:0;bottom:12%;text-align:center;font-size:30px;text-shadow:0 2px 8px #000}
+#story .sub{position:absolute;left:6%;right:14%;bottom:max(6%,54px);background:#14161be6;border-left:8px solid var(--who,#bec4cd);padding:10px 26px 14px 22px;clip-path:polygon(0 0,97% 0,100% 30%,99% 100%,0 100%)}
+#story .sub.szef{--who:#f08a28}#story .sub.lena{--who:#46aaf0}#story .sub.marek{--who:#f6c420}
+#story .sub b{display:inline-block;background:var(--who,#bec4cd);color:#111;text-transform:uppercase;font-size:19px;padding:0 14px 0 8px}
+#story .sub p{margin:6px 0 0;font-size:clamp(21px,3.2vw,32px);line-height:1.2}
+#story .timer{position:absolute;right:20px;top:20px;background:#14161be6;padding:6px 20px;text-align:right;clip-path:polygon(0 0,100% 0,100% 80%,92% 100%,0 100%)}
+#story .timer small{display:block;font-size:18px;color:#b4b4ba}
+#story .timer b{font-size:52px;line-height:1;font-variant-numeric:tabular-nums}
+#story .timer.low b{color:#e4452c}
+#story .box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);max-height:90vh;overflow:auto;pointer-events:auto;display:flex;flex-direction:column;gap:12px;padding:22px 26px;clip-path:polygon(0 0,94% 0,100% 8%,100% 100%,6% 100%,0 92%)}
+#story .box h2{margin:0;font-size:34px;line-height:1}
+#story .box p{margin:0;font-size:21px}
+#story .card{background:#e8e2d0;color:#14161b;border-left:10px solid #f08a28}
+#story .jobs{display:flex;flex-direction:column}
+#story .jobs button{display:flex;align-items:center;gap:14px;background:none;border:0;border-bottom:2px solid #a09884;border-radius:0;color:inherit;font:700 28px "Saira Extra Condensed",sans-serif;padding:10px 0;cursor:pointer;opacity:1}
+#story .jobs button:disabled{cursor:default}
+#story .jobs i{width:28px;height:28px;border:4px solid #14161b;flex:none;font-style:normal;line-height:18px}
+#story .jobs .ok i::after{content:"✓";color:#1e3c96;font-size:34px}
+#story .jobs span{flex:1;text-align:left}
+#story .jobs em{font-style:normal}
+#story .podpis{display:flex;gap:16px;align-items:end;border-bottom:2px solid #14161b;min-height:54px}
+#story .podpis b{font:italic 500 38px cursive;color:#1e3c96;clip-path:inset(0 100% 0 0);transition:clip-path 1s linear}
+#story .podpis.on b{clip-path:inset(0 0 0 0)}
+#story .ask,#story .end{background:#14161bf0}
+#story .ask{top:auto;bottom:6%;transform:translateX(-50%)}
+#story .bar{position:absolute;right:16px;bottom:12px;display:flex;gap:8px;pointer-events:auto}
+#story .bar button{opacity:.75}

@@ -2,7 +2,9 @@
 // Bank wczytuje się raz dla danego nagrania i zostaje w pamięci.
 import { engineLoop, reshuffle, rpmPoints, surfaceLoop, tick, whineLoop } from './dsp.js';
 import { Wear } from './wear.js';
+import { Boost } from './doladowanie.js';
 import { clamp } from '../noise.js';
+import { loops, reloop } from './probki.js';
 
 // Stała częstotliwość banku: liczy się podczas ładowania, zanim przeglądarka pozwoli utworzyć AudioContext
 export const SR = 44100;
@@ -30,13 +32,13 @@ const SURF = {
   cobble: { grains: 100, fLo: 130, fHi: 760, decay: 0.011, bed: 0.9, bedHz: 130, vol: 0.72 },
   grass: { grains: 90, fLo: 220, fHi: 1100, decay: 0.008, bed: 0.9, bedHz: 120, vol: 0.9 },
 };
+// o ile dB ściszyć nagraną nawierzchnię, żeby grała tak głośno jak syntezowana (pomiar przez filtr toczenia)
+const TRIM = { gravel: -5, wet: -2, snow: -3, deep: -3, sand: -6, ice: -10, asphalt: -1, cobble: -3, grass: -4 };
 const TOWN = ['asphalt', 'cobble'];   // te pętle ruszają dopiero w mieście
 // deszcz o blachę: gęsty drobny szum, tylko na odcinku w deszczu
 const RAIN = { grains: 620, fLo: 1500, fHi: 5200, decay: 0.0018, bed: 0.25, bedHz: 900 };
 // wydech: seryjny, sportowy, rajdowy, przelot, boczny -> [góra pasma w dB, głośność, środek w dB, dławienie góry w Hz]
 const EXH = [[-3, 0.86, 0, 3200], [1, 1, 2, 7000], [3, 1.14, 3.5, 14000], [6, 1.24, 1, 20000], [4, 1.3, 6, 20000]];
-// kompresor: ile razy wycie jest szybsze od wału, głośność
-const SC = { roots: [8, 0.16], twin: [11, 0.12], centri: [32, 0.07] };
 
 // Każda nawierzchnia ma dwie pętle o różnej długości i ich udział stale się zmienia, więc ucho nie wyłapuje powtórki
 const TAKES = [[2.9, 7], [3.7, 19]];
@@ -72,13 +74,17 @@ export const toBuffer = (c, data, sr = SR) => { const b = c.createBuffer(1, data
 export class CarAudio {
   // wymaga gotowych nawierzchni (buildSurfaces)
   constructor(ctx, engineOut, surfaceOut, shot = () => {}) {
-    this.c = ctx; this.key = ''; this.eng = null; this.whine = null;
+    this.c = ctx; this.key = ''; this.eng = null; this.rpm = 0;
     this.shelf = ctx.createBiquadFilter(); this.shelf.type = 'highshelf'; this.shelf.frequency.value = 1100; this.vol = ctx.createGain(); this.cyl = ctx.createGain(); this.mid = ctx.createBiquadFilter(); this.mid.type = 'peaking'; this.mid.frequency.value = 420; this.mid.Q.value = 0.8; this.muf = ctx.createBiquadFilter(); this.muf.type = 'lowpass'; this.muf.Q.value = 0.4; this.shelf.connect(this.mid).connect(this.muf).connect(this.vol).connect(this.cyl).connect(engineOut);
     const n = this.nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.engineOut = engineOut; this.sf = {}; for (const k in SURF) if (!TOWN.includes(k)) this.ground(k, surfaceOut);
+    this.engineOut = engineOut; this.boost = new Boost(ctx, engineOut, n); this.sf = {}; for (const k in SURF) if (!TOWN.includes(k)) this.ground(k, surfaceOut);
+    loops(ctx, Object.keys(SURF), (k) => 0.16 * 10 ** (TRIM[k] / 20)).then((o) => { this.rec = o; for (const k in this.sf) this.record(k); });
+    loops(ctx, ['rain'], 0.16).then((o) => { this.recRain = o.rain?.[0]; }); loops(ctx, ['spray'], 0.12).then((o) => { this.recSpray = o.spray?.[0]; }); loops(ctx, ['squeal'], 0.05).then((o) => { this.recSqueal = o.squeal?.[0]; });
     this.surfaceOut = surfaceOut; this.rain = null; this.spray = null; this.jit = this.sway = 0; this.wear = new Wear(ctx, n, this.cyl.gain, engineOut, surfaceOut, (k, v, out, b) => (k === 'pop' ? this.pop(v) : shot(k, v, out, b)));
   }
-  ground(k, out) { this.sf[k] = surfs[k].map((d) => { const v = this.loop(d, out, true); v.s.start(0, Math.random() * 2); return v; }); }
+  ground(k, out) { this.sf[k] = surfs[k].map((d) => { const v = this.loop(d, out, true); v.s.start(0, Math.random() * 2); return v; }); this.record(k); }
+  // nagrana nawierzchnia w miejsce syntezy, dwie pętle na zmianę jak przedtem
+  record(k) { const R = this.rec?.[k], L = this.sf[k]; if (R && L) L.forEach((v, i) => reloop(this.c, v, R[i % R.length])); }
   loop(data, out, filt, sr = SR) {
     const c = this.c, s = c.createBufferSource(), g = c.createGain(); s.buffer = toBuffer(c, data, sr); s.loop = true; g.gain.value = 0; let f = null;
     if (filt) { f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2000; s.connect(f).connect(g); } else s.connect(g);
@@ -95,7 +101,7 @@ export class CarAudio {
     const [db, vol, mid, cut] = EXH[spec.exh | 0] || EXH[0], t = this.c.currentTime; this.spec = spec; this.mid.gain.setTargetAtTime(mid, t, 0.02); this.muf.frequency.setTargetAtTime(cut, t, 0.02);
     if (!spec.intake !== !this.air) { if (this.air) this.drop(this.air); this.air = null; if (spec.intake) { this.air = this.loop(this.nb.getChannelData(0), this.engineOut, true, this.c.sampleRate); this.air.f.type = 'bandpass'; this.air.f.Q.value = 1.6; this.air.s.start(); } }
     if (!spec.gbx !== !this.cog) { if (this.cog) this.drop(this.cog); this.cog = null; if (spec.gbx) { const L = whineLoop({ sr: SR, harm: [1, 0.35, 0.1] }); this.cog = this.loop(L.data, this.engineOut); this.cog.base = L.base; this.cog.s.start(); } } this.shelf.gain.setTargetAtTime(db, t, 0.02); this.vol.gain.setTargetAtTime(vol, t, 0.02);
-    const sc = Object.hasOwn(SC, spec.sc ?? '') ? spec.sc : null; if (sc !== (this.sc ?? null)) { if (this.whine) this.drop(this.whine); this.whine = null; this.sc = sc; if (sc) { const L = whineLoop({ sr: SR }); this.whine = this.loop(L.data, this.engineOut); this.whine.base = L.base; this.whine.s.start(); } }
+    this.boost.engine(spec);
     const key = bankKey(spec), bank = banks.get(key); if (key === this.key || !bank) return; this.key = key;
     if (this.eng) this.eng.forEach((v) => this.drop(v));
     const t0 = t + 0.02;   // wspólny start: fazy pętli zostają zgodne, więc przenikanie jest liniowe
@@ -105,6 +111,7 @@ export class CarAudio {
   // Pisk opon: dwa wąskie pasma szumu, których wysokość stale pływa, więc nie brzmi jak jeden gwizd
   squeal(part, v, S) {
     const on = part.asphalt + part.cobble * 0.3; if (!on && !this.sq) return; if (!this.sq) this.sq = [[760, 15], [1180, 20]].map(([hz, Q]) => { const l = this.loop(this.nb.getChannelData(0), this.surfaceOut, true, this.c.sampleRate); l.f.type = 'bandpass'; l.f.Q.value = Q; l.s.start(0, Math.random()); l.hz = hz; l.w = 0; return l; });
+    if (this.recSqueal && !this.sq[0].done) { reloop(this.c, this.sq[0], this.recSqueal, true); this.sq[0].done = true; this.sq[1].s.stop(); this.sq[1].g.disconnect(); this.sq.length = 1; }
     let slip = 0; for (const q of this.car.wheels) if (q.on && q.surf > 3) slip = Math.max(slip, q.slip); const k = clamp((slip - 0.3) * 1.8, 0, 1) * clamp(v / 7, 0, 1) * on;
     this.sq.forEach((l, i) => { l.w = l.w * 0.96 + (Math.random() - 0.5) * 0.045; S(l.f.frequency, l.hz * (1 + l.w + 0.16 * k + Math.min(0.12, v * 0.004)), 0.05); S(l.g.gain, k * (i ? 0.5 : 0.85), 0.07); });
   }
@@ -118,12 +125,12 @@ export class CarAudio {
       let j = 0; while (j < n - 2 && r > P[j + 1]) j++;
       const w = clamp(Math.log(r / P[j]) / Math.log(P[j + 1] / P[j]), 0, 1), level = live ? 0.7 + 0.7 * Math.pow(r / top, 0.7) : 0;
       E.forEach((v, i) => { const a = i >> 1, rp = a === j ? 1 - w : a === j + 1 ? w : 0; S(v.s.playbackRate, r * live1 / v.base, 0.025); S(v.g.gain, rp * (v.load ? gas : 1 - gas) * level, 0.03); });
-      const x = clamp(r / top, 0, 1), fire = r / 120 * (this.spec.cyl || 4);
+      this.rpm = r; const x = clamp(r / top, 0, 1), fire = r / 120 * (this.spec.cyl || 4);
       if (this.air) { S(this.air.f.frequency, clamp(fire * 1.9, 120, 2600), 0.03); S(this.air.g.gain, live ? this.spec.intake * 9 * gas * gas * x : 0, 0.04); } // ryk powietrza wciąganego przez dolot
       if (this.cog) { S(this.cog.s.playbackRate, Math.max(0.05, C.speed * 26 / this.cog.base), 0.03); S(this.cog.g.gain, live && C.gear > 0 ? 0.1 * clamp(C.speed / 14, 0, 1) * (0.5 + 0.5 * gas) : 0, 0.05); } // proste zęby skrzyni wyją z prędkością auta
       if (live) { const s = C.shift > 0; if (s && !this.sh && this.spec.gbx) this.knock(0.5); this.sh = s; const g = clamp(th, 0, 1); if (this.gas > 0.7 && g < 0.25 && r > top * 0.55 && (this.spec.pops || this.spec.exh > 2)) this.burst(this.spec.pops ? 7 : 3, this.spec.pops ? 0.7 : 0.4); this.gas = g < 0.25 ? 0 : Math.max(this.gas || 0, g); }
-      if (this.whine) { const [ratio, vol] = SC[this.sc]; S(this.whine.s.playbackRate, r / 60 * ratio / this.whine.base, 0.025); S(this.whine.g.gain, live ? vol * x * (0.25 + 0.75 * gas) : 0, 0.04); }
     }
+    this.boost.update(C, this.rpm || C.rpm, clamp(th, 0, 1), live);
     // udział każdej nawierzchni to ułamek kół, które na niej stoją; koło w powietrzu i w wodzie nie toczy
     this.car = C; const T = C.track, W = T.winter, A = T.desert, wetRoad = T.map?.cond === 'rain', part = Object.fromEntries(Object.keys(SURF).map((k) => [k, 0]));
     if (T.city && !this.sf.asphalt) for (const k of TOWN) this.ground(k, this.surfaceOut);
@@ -132,6 +139,8 @@ export class CarAudio {
     const mix = 0.5 + 0.45 * Math.sin(t * 0.9 + 1.7 * Math.sin(t * 0.37)), air = 1 + this.sway;   // udział obu pętli i wolna zmiana jasności
     for (const k in this.sf) this.sf[k].forEach((q, i) => { S(q.g.gain, part[k] * SURF[k].vol * (0.45 * roll + 0.55 * sl) * Math.sqrt(i ? mix : 1 - mix), 0.06); S(q.f.frequency, (500 + v * 45 + sl * 2200) * clamp(air, 0.7, 1.4), 0.06); S(q.s.playbackRate, 0.85 + v / 150 + sl * 0.12 + i * 0.03, 0.08); });
     if (wetRoad && !this.rain) { this.rain = this.loop(surfs.rain[0], this.surfaceOut, true); this.rain.s.start(); this.spray = this.loop(this.nb.getChannelData(0), this.surfaceOut, true, this.c.sampleRate); this.spray.f.type = 'bandpass'; this.spray.f.Q.value = 0.4; this.spray.s.start(); }
+    if (this.rain && this.recRain && !this.rain.done) { reloop(this.c, this.rain, this.recRain); this.rain.done = true; }
+    if (this.spray && this.recSpray && !this.spray.done) { reloop(this.c, this.spray, this.recSpray, true); this.spray.done = true; }
     if (this.rain) { const on = live && wetRoad; S(this.rain.g.gain, on ? 0.13 + 0.12 * clamp(v / 35, 0, 1) : 0, 0.2); S(this.rain.f.frequency, 3800 + v * 60, 0.1); S(this.spray.g.gain, on ? part.wet * (0.05 * roll + 0.05 * sl) : 0, 0.08); S(this.spray.f.frequency, 1500 + v * 40, 0.1); }
     if (T.city) this.squeal(part, v, S);
     this.wear.update(C, C.shift > 0 ? 0 : clamp(th, 0, 1), live);

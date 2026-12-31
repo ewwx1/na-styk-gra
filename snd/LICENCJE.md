@@ -14,3 +14,9 @@ Pętle w tym katalogu powstały z nagrań prawdziwych aut. Zmiany: wycięte frag
 | `v12.wav` | Złożony z dwóch rzędów `r6.wav` przesuniętych o 60° wału | ikbenraar | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 `v10.wav` i `v12.wav` nie są nagraniami prawdziwych V10 i V12 (`tools/silniki/zloz.py`). `r5.wav` i `v10.wav` są udostępnione na tej samej licencji co oryginał (warunek „na tych samych warunkach”).
+
+# Postacie trybu fabularnego
+
+`web/fabula/`: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), licencja MIT, Copyright (c) Microsoft Corporation (`tools/postacie.mjs`).
+
+Rekwizyty serwisu (`web/fabula/rek*`, `tools/rekwizyty.mjs`): modele z [mint.gg](https://mint.gg), licencja CC0 (skany Poly Haven).
