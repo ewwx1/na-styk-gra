@@ -6,11 +6,13 @@ Przeglądarkowa gra rajdowa. Zbuduj auto w garażu, śruba po śrubie, i przejed
 
 ![Auto na odcinku Bory](podglad.jpg)
 
-Wersja 1.56.2. Najlepiej działa na komputerze z klawiaturą albo padem, w Chrome lub Edge. Postępy zapisują się w Twojej przeglądarce. Sterowanie jest opisane w menu gry.
+Wersja 1.56.3. Najlepiej działa na komputerze z klawiaturą albo padem, w Chrome lub Edge. Postępy zapisują się w Twojej przeglądarce. Sterowanie jest opisane w menu gry.
 
 ## Autorzy i prawa
 
 - Nagrania silników: [snd/LICENCJE.md](snd/LICENCJE.md), w grze przycisk „Autorzy”
+- Głosy w trybie fabularnym: [elevenlabs.io](https://elevenlabs.io)
+- Postacie: [Microsoft Rocketbox](fabula/LICENCJA-Rocketbox.txt), licencja MIT
 - [three.js](vendor/three-LICENSE.txt), [ez-tree](tex/LICENSE-ez-tree.txt): licencja MIT
 - [Inter](fonts/OFL-Inter.txt), [Saira Extra Condensed](fonts/OFL.txt): licencja SIL OFL 1.1
 

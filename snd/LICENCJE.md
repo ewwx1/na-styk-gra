@@ -20,3 +20,5 @@ Pętle w tym katalogu powstały z nagrań prawdziwych aut. Zmiany: wycięte frag
 `web/fabula/`: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), licencja MIT, Copyright (c) Microsoft Corporation (`tools/postacie.mjs`).
 
 Rekwizyty serwisu (`web/fabula/rek*`, `tools/rekwizyty.mjs`): modele z [mint.gg](https://mint.gg), licencja CC0 (skany Poly Haven).
+
+Głosy w trybie fabularnym: [elevenlabs.io](https://elevenlabs.io) (darmowy plan, bez użytku komercyjnego).
