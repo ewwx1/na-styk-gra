@@ -240,6 +240,15 @@ export function buildTrack(map) {
     return out;
   };
 
+  // podwórka z map.yards: [s, d, promień]; teren schodzi do poziomu drogi, a drzewa i trawa omijają koło (T.yard)
+  if (map.yards) {
+    const raw = T.heightAt, Y = map.yards.map(([s, d, r]) => { const q = T.pointAt(s, 0, {}), c = T.pointAt(s, d, {}); return { x: c.x, z: c.z, r, y: raw(q.x, q.z) - 0.06 }; }), Q = {};
+    T.heightAt = (px, pz) => {
+      const h = raw(px, pz); for (const o of Y) { const l = Math.hypot(px - o.x, pz - o.z); if (l > o.r * 1.5) continue; T.project(px, pz, Q); return lerp(h, o.y + 0.02 * vnoise(px * 0.9, pz * 0.9, 5), (1 - smooth(o.r * 0.95, o.r * 1.5, l)) * smooth(-0.4, 2.2, Math.abs(Q.d) - Q.w)); } return h;
+    };
+    T.yard = (px, pz, pad = 0) => Y.some((o) => Math.hypot(px - o.x, pz - o.z) < o.r + pad);
+  }
+
   T.startS = 22;
   T.finishS = loop ? T.length : T.length - 78;
   if (loop) T.gates = []; else buildGates(T);

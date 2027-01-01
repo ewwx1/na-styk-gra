@@ -38,7 +38,7 @@ function build(job, F, W) {
 export class Repair {
   constructor(story, job) {
     const s = story, W = s.off; Object.assign(this, { story, job, cur: null, now: 0, held: false }); this.seen = job === 'kolo' || W.g.visible; W.g.visible = job !== 'zawieszenie' && this.seen; if (job === 'kolo') { W.g.rotation.set(0, 0, 0); s.g.mesh.root.updateMatrixWorld(true); }
-    const b = build(job, s.F, W); this.group = b.group; this.shot = b.shot; s.group.add(b.group); b.group.updateMatrixWorld(true); this.wheel = job === 'kolo' ? { g: W.g, x: W.g.position.x, s: W.s } : null;
+    const b = typeof job === 'object' ? job : build(job, s.F, W); this.group = b.group; this.shot = b.shot; s.group.add(b.group); b.group.updateMatrixWorld(true); this.wheel = job === 'kolo' ? { g: W.g, x: W.g.position.x, s: W.s } : null;
     this.root = document.createElement('div'); this.root.className = 'bolts'; s.root.insertBefore(this.root, s.root.firstChild.nextSibling);
     this.bolts = b.bolts.map((o, i) => {
       const e = document.createElement('button'), v = svg('svg', { viewBox: '0 0 64 64' }), ring = (cls, from, len) => svg('circle', { cx: 32, cy: 32, r: 25, class: cls, 'stroke-dasharray': `${len * C2} ${C2}`, transform: `rotate(${from * 360 - 90} 32 32)` }), run = ring('run', 0, 0); v.append(ring('bg', 0, 1), ring('ok', LO, HI - LO), run); e.append(v); e.setAttribute('aria-label', 'Śruba ' + (i + 1)); this.root.append(e);
@@ -48,13 +48,13 @@ export class Repair {
   }
   get left() { return this.bolts.filter((b) => !b.done).length; }
   get part() { return this.bolts.reduce((a, b) => a + (b.done ? 1 : b.k * 0.8), 0) / this.bolts.length; }
-  press(b = this.bolts.find((x) => !x.done)) { if (!b || b.done || this.cur || this.slide < 1) return; this.cur = b; b.k = 0; b.e.classList.remove('bad'); }
-  release() { const b = this.cur; if (!b) return; this.cur = null; if (b.k >= LO && b.k <= HI) this.tight(b); else if (b.k > 0) { b.k = 0; b.e.classList.add('bad'); } }
+  press(b = this.bolts.find((x) => !x.done)) { if (!b || b.done || this.cur) return; if (this.slide < 1) { this.want = b; return; } this.cur = b; b.k = 0; b.e.classList.remove('bad'); }
+  release() { this.want = null; const b = this.cur; if (!b) return; this.cur = null; if (b.k >= LO && b.k <= HI) this.tight(b); else if (b.k > 0) { b.k = 0; b.e.classList.add('bad'); } }
   tight(b) { const v = this.story.voice; b.done = true; b.k = 1; b.e.classList.add('done'); v.noise(0.06, { lo: 900, hi: 6500, gain: 0.35, decay: 0.012 }); v.tone(420, 260, 0.12, 0.12); v.play(['gun-1', 'tick-1', 'gun-2', 'tick-3'][this.bolts.indexOf(b)] || 'tick-1', { gain: 0.35 }); if (!this.left) this.ok?.(); }
-  all() { this.cur = null; for (const b of this.bolts) if (!b.done) { b.done = true; b.k = 1; b.e.classList.add('done'); } this.ok?.(); }
+  all() { this.cur = this.want = null; for (const b of this.bolts) if (!b.done) { b.done = true; b.k = 1; b.e.classList.add('done'); } this.ok?.(); }
   frame(dt) {
     this.slide = Math.min(1, this.slide + dt / 1.1); const e = 1 - (1 - this.slide) ** 3; if (this.wheel) this.wheel.g.position.x = this.wheel.x + this.wheel.s * 0.3 * (1 - e);
-    const b = this.cur, v = this.story.voice; if (b) { b.k += dt / FILL; this.now += dt; if (this.now > 0.075) { this.now = 0; v.noise(0.03, { lo: 1500, hi: 7500, gain: 0.1 + 0.16 * b.k, decay: 0.006 }); } if (b.k > 1) { this.cur = null; b.k = 0; b.e.classList.add('bad'); v.noise(0.2, { lo: 400, hi: 3500, gain: 0.3, decay: 0.04 }); this.story.caption('Przekręcona. Puść wcześniej, w zielonym polu.'); } }
+    if (this.want && this.slide >= 1) { const w = this.want; this.want = null; this.press(w); } const b = this.cur, v = this.story.voice; if (b) { b.k += dt / FILL; this.now += dt; if (this.now > 0.075) { this.now = 0; v.noise(0.03, { lo: 1500, hi: 7500, gain: 0.1 + 0.16 * b.k, decay: 0.006 }); } if (b.k > 1) { this.cur = null; b.k = 0; b.e.classList.add('bad'); v.noise(0.2, { lo: 400, hi: 3500, gain: 0.3, decay: 0.04 }); this.story.caption('Przekręcona. Puść wcześniej, w zielonym polu.'); } }
     for (const o of this.bolts) { const out = (1 - (o.done ? 1 : o.k * 0.85)) * 0.022 + (this.wheel ? 0.09 * (1 - e) : 0); o.g.position.copy(o.home).addScaledVector(o.dir, out); if (o === b) o.g.rotateY(-dt * 9); }
   }
   // pierścienie idą za śrubami na ekranie

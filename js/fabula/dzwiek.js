@@ -13,8 +13,8 @@ export function mouths(text, data, rate, fps = 30) {
 }
 
 // Zmierzona głośność nagrań (LUFS). Kwestie wyrównujemy do jednego poziomu, z niewielkim zapasem na krzyk i szept.
-const LUFS = { b1: -16.2, b2: -16.5, b3: -14.2, b4: -18, b5: -22.8, l1: -13, l2: -12.6, l3: -15.2, l4: -12.7, l5: -15.9, m1: -20.8, r1: -19.1, r2: -17.1, r3: -18.7, r4: -16.7, 'v6-jazda': -15.5, 'v6-rozruch': -16.6, 'v6-rusza': -15.9 };
-const SHIFT = { b3: 3.5, r2: 1.5, r4: 1, b5: -2.5, l3: -2, m1: -2, b4: -1 }, SPEECH = -27, ENGINE = -29;
+export const LUFS = { b1: -16.2, b2: -16.5, b3: -14.2, b4: -18, b5: -22.8, l1: -13, l2: -12.6, l3: -15.2, l4: -12.7, l5: -15.9, m1: -20.8, r1: -19.1, r2: -17.1, r3: -18.7, r4: -16.7, 'v6-jazda': -15.5, 'v6-rozruch': -16.6, 'v6-rusza': -15.9 };
+export const SHIFT = { b3: 3.5, r2: 1.5, r4: 1, b5: -2.5, l3: -2, m1: -2, b4: -1 }, SPEECH = -27, ENGINE = -29;
 // barwa: głosy bez dudnienia, z odrobiną wyrazistości, której brakuje w nagraniach Leny
 const TONE = { l: [110, 5], b: [80, 2], m: [130, 4] };
 const db = (x) => 10 ** (x / 20);
@@ -34,7 +34,7 @@ export class Voice {
     const lv = this.snd.gain(engine ? 'eng' : I ? 'pil' : 'all') || 0, base = I === undefined ? 1 : db((engine ? ENGINE : SPEECH + (SHIFT[id] || 0)) - I) * lv; g.gain.value = gain * base;
     const eq = (type, f, q, dB = 0) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = dB; n.connect(b); n = b; };
     if (radio) { eq('highpass', 330, 0.7); eq('lowpass', 3300, 0.7); eq('peaking', 1700, 0.9, 4); const sh = c.createWaveShaper(); sh.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh((i / 256 - 1) * 1.5) / 1.5); sh.oversample = '2x'; n.connect(sh); n = sh; }
-    else if (I !== undefined && !engine) { const [hp, up] = TONE[id[0]] || TONE.b; eq('highpass', hp, 0.7); eq('highshelf', 2600, 0.7, up); }
+    else if (I !== undefined && !engine) { const [hp, up] = TONE[id.replace('pw-', '')[0]] || TONE.b; eq('highpass', hp, 0.7); eq('highshelf', 2600, 0.7, up); }
     n.connect(g); g.connect(I === undefined ? this.fx : this.master); this.live.add(src); src.onended = () => { this.live.delete(src); g.disconnect(); }; return { src, g, base };
   }
   async play(name, o = {}) { const b = await this.load(name); if (!b || this.dead) return null; const h = this.chain({ ...o, id: name.startsWith('fabula/') ? name.slice(7) : '' }, b); h.src.start(); h.buffer = b; h.length = b.duration / (o.rate || 1); return h; }

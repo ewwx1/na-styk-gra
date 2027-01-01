@@ -5,7 +5,7 @@ import { rng, vnoise, smooth, hash2 } from '../noise.js';
 export function scatter(T) {
   const out = [[], [], [], [], [], []], P = {};
   const W = T.winter, seed = T.map.seed;
-  const put = (t, x, z, sc, d) => out[t].push({ t, x, z, y: T.heightAt(x, z), sc, r: hash2(x * 7, z * 7, 3) * 6.283, d, v: hash2(x * 13, z * 11, 9) });
+  const put = (t, x, z, sc, d) => T.yard?.(x, z, t < 4 ? 1.8 : 0) || out[t].push({ t, x, z, y: T.heightAt(x, z), sc, r: hash2(x * 7, z * 7, 3) * 6.283, d, v: hash2(x * 13, z * 11, 9) });
   if (T.desert) return arid(T, out, put);
   const CELL = 4.4;
   for (let gz = T.minZ + 4; gz < T.maxZ - 4; gz += CELL) for (let gx = T.minX + 4; gx < T.maxX - 4; gx += CELL) {

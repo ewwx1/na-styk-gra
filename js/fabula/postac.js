@@ -53,6 +53,9 @@ class Actor {
     Object.assign(this, { root, model, bones, meshes, moves, move: null, was: null, fade: 1, t: 0, wt: 0, seed: Math.random() * 9, mood: {}, mouth: null, open: 0 });
     this.rest = bones.map((b) => b.quaternion.clone()); this.restP = bones.map((b) => b.position.clone());
     this.bone = (re) => bones.find((b) => re.test(b.name));
+    // osie głowy i prawej dłoni w spoczynku, żeby ustawiać je względem świata, a nie osi kości
+    const at = (n) => this.bone(n).getWorldPosition(new THREE.Vector3()), H = this.bone(/Head$/), h = this.bone(/R.?Hand$/); root.updateMatrixWorld(true); this.headQ = H.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const F = at(/R_Finger2$/).sub(at(/R.?Hand$/)).normalize(), P = at(/R_Finger4$/).sub(at(/R_Finger1$/)); P.addScaledVector(F, -P.dot(F)).normalize(); this.handQ = h.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(frame(F, P));
   }
   // nowy ruch przenika z poprzednim przez 0,45 s
   play(id, at = 0, speed = 1) { if (this.move?.id === id) { this.speed = speed; return; } this.was = this.move; this.wt = this.t; this.wspeed = this.speed; this.move = { ...this.moves[id], id }; this.t = at; this.speed = speed; this.fade = this.was ? 0 : 1; }
@@ -85,11 +88,25 @@ class Actor {
     this.root.worldToLocal(hip); this.model.position.set(-hip.x, this.root.position.y - lo, -hip.z);
   }
   head(out = new THREE.Vector3()) { this.root.updateMatrixWorld(true); return this.bone(/Head$/).getWorldPosition(out).add(va.set(0, 0.07, 0)); }
+  // osie głowy: prawo, góra, przód (razem z ruchem szyi)
+  headAxes() { this.root.updateMatrixWorld(true); const b = this.bone(/Head$/), q = b.getWorldQuaternion(new THREE.Quaternion()).multiply(this.headQ), d = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q); return { at: b.getWorldPosition(new THREE.Vector3()), r: d(-1, 0, 0), u: d(0, 1, 0), f: d(0, 0, 1) }; }
+  // prawa dłoń: palce w stronę F, od palca wskazującego do małego w stronę P, potem zgięcie stawów [nasada, środek, koniec] w radianach
+  palm(F, P, curl, thumb = 0, w = 1) {
+    const h = this.bone(/R.?Hand$/), set = (b, wq, k) => { const pq = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert(); b.quaternion.slerp(pq.multiply(wq), k); b.updateWorldMatrix(false, true); };
+    F = F.clone().normalize(); P = P.clone().addScaledVector(F, -P.dot(F)).normalize(); h.updateWorldMatrix(true, true); set(h, frame(F, P).multiply(this.handQ.clone().invert()), w); const ax = P.clone().negate(), turn = new THREE.Quaternion();
+    for (const n of [1, 2, 3, 4]) ['', 1, 2].forEach((j, i) => { const b = this.bone(new RegExp(`R_Finger${n}${j}$`)); b.quaternion.copy(this.rest[this.bones.indexOf(b)]); b.updateWorldMatrix(true, true); set(b, b.getWorldQuaternion(new THREE.Quaternion()).premultiply(turn.setFromAxisAngle(ax, curl[i])), w); });
+    for (const j of ['', 1, 2]) { const b = this.bone(new RegExp(`R_Finger0${j}$`)); b.quaternion.copy(this.rest[this.bones.indexOf(b)]); b.updateWorldMatrix(true, true); set(b, b.getWorldQuaternion(new THREE.Quaternion()).premultiply(turn.setFromAxisAngle(F, j ? thumb * 0.6 : thumb)), w); }
+  }
+  // najniższy punkt skóry prawej dłoni w świecie; liczony z siatki, bo staw leży centymetr pod skórą
+  handLow(out = new THREE.Vector3()) {
+    this.skin ||= this.meshes.flatMap((m) => { const ids = new Set(m.skeleton.bones.flatMap((b, i) => (/R_(Finger|Hand)/.test(b.name) ? [i] : []))), I = m.geometry.attributes.skinIndex, W = m.geometry.attributes.skinWeight, L = []; for (let i = 0; i < I.count; i++) { let w = 0; for (let c = 0; c < 4; c++) if (ids.has(I.getComponent(i, c))) w += W.getComponent(i, c); if (w > 0.6) L.push(i); } return L.length ? [[m, L]] : []; });
+    this.root.updateMatrixWorld(true); out.y = 1e9; for (const [m, L] of this.skin) { m.skeleton.update(); for (const i of L) { m.applyBoneTransform(i, va.fromBufferAttribute(m.geometry.attributes.position, i)); m.localToWorld(va); if (va.y < out.y) out.copy(va); } } return out;
+  }
   // pochylenie tułowia o kąt wokół osi świata
   lean(axis, angle) { const b = this.bone(/Spine1?$/); b.updateWorldMatrix(true, false); const pq = b.parent.getWorldQuaternion(new THREE.Quaternion()), wq = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(qa.setFromAxisAngle(axis, angle)); b.quaternion.copy(pq.invert().multiply(wq)); b.updateWorldMatrix(false, true); }
   // prawa ręka sięga do punktu (np. dachu), łokieć w stronę `pole`; `w` to siła
-  reach(target, pole, w = 1) {
-    const u = this.bone(/R.?UpperArm$/), f = this.bone(/R.?Forearm$/), h = this.bone(/R.?Hand$/); if (!u || !f || !h || w <= 0) return;
+  reach(target, pole, w = 1, arm = 'R') {
+    const part = (n) => this.bone(new RegExp(`${arm}.?${n}$`)), u = part('UpperArm'), f = part('Forearm'), h = part('Hand'); if (!u || !f || !h || w <= 0) return;
     this.root.updateMatrixWorld(true); const s = u.getWorldPosition(new THREE.Vector3()), l1 = f.getWorldPosition(new THREE.Vector3()).distanceTo(s), l2 = h.getWorldPosition(new THREE.Vector3()).distanceTo(f.getWorldPosition(new THREE.Vector3()));
     const to = target.clone().sub(s), d = Math.min(to.length(), (l1 + l2) * 0.995); to.normalize();
     const a = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))), side = pole.clone().addScaledVector(to, -pole.dot(to)).normalize();
@@ -97,7 +114,8 @@ class Actor {
     aim(u, f, elbow, w); aim(f, h, s.clone().addScaledVector(to, d), w);
   }
 }
-function aim(b, child, target, w) {
+function frame(F, P) { return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(F, P, new THREE.Vector3().crossVectors(F, P))); }
+export function aim(b, child, target, w) {
   b.updateWorldMatrix(true, true); const o = b.getWorldPosition(new THREE.Vector3()), c = child.getWorldPosition(new THREE.Vector3());
   const q = new THREE.Quaternion().setFromUnitVectors(c.sub(o).normalize(), target.clone().sub(o).normalize()), wq = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(q), pq = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
   b.quaternion.slerp(pq.multiply(wq), w); b.updateWorldMatrix(false, true);

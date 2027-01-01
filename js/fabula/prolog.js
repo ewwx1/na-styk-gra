@@ -19,13 +19,16 @@ export const LINES = {
   l3: ['lena', 'Dojedzie?'], l4: ['lena', 'To mi wystarczy.'], l5: ['lena', 'Jasne.'], m1: ['marek', 'Dojedzie.'],
   r1: ['spiker', 'Zapora, pierwszy międzyczas. Rudzka, najlepszy czas.'], r2: ['spiker', 'Drugi międzyczas! Rudzka prowadzi o sześć sekund!'], r3: ['spiker', 'Numer siedem, zgłoś się. Numer siedem…'], r4: ['spiker', 'Stop odcinek! Powtarzam, stop odcinek!'], b5: ['szef', 'Daj mi tę kartę.'],
 };
-const NAMES = { szef: 'Szef', lena: 'Lena', marek: 'Marek', spiker: 'Radio' };
 const lerp = (a, b, k) => a + (b - a) * k, ease = (k) => k * k * (3 - 2 * k);
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-class Quit extends Error {}
+export const NAMES = { szef: 'Szef', lena: 'Lena', marek: 'Marek', spiker: 'Radio' };
+export const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+export class Quit extends Error {}
 
 export class Prolog {
   constructor({ g, snd, onExit, io }) { Object.assign(this, { g, snd, onExit, io, waits: [], t: 0, actors: {}, driving: false, acc: 0 }); }
+
+  get lines() { return LINES; }
+  get names() { return NAMES; }
 
   async open(progress = () => {}) {
     const g = this.g, T = g.T; g.story = this; this.ui(); this.voice = new Voice(this.snd); this.flares = g.show.flares; g.show.flares = []; g.props.crowd(false);
@@ -95,10 +98,10 @@ export class Prolog {
   wait(sec) { const p = this.dead ? Promise.reject(new Quit()) : new Promise((ok, no) => this.waits.push({ t: sec, ok, no })); p.catch(() => {}); return p; }
   done(w) { const i = this.waits.indexOf(w); if (i < 0) return; this.waits.splice(i, 1); w.ok(); }
   async say(key, { sub = true } = {}) {
-    const [who, text] = LINES[key], radio = who === 'spiker', h = await this.voice.play('fabula/' + key, { radio, gain: 1 });
-    const len = h?.length ?? Math.max(1.4, text.length * 0.07), a = this.actors[who];
+    const [who, text, tel] = this.lines[key], radio = !!tel || who === 'spiker', h = await this.voice.play('fabula/' + key, { radio, gain: 1 });
+    if (this.dead) throw new Quit(); const len = h?.length ?? Math.max(1.4, text.length * 0.07), a = this.actors[who];
     if (a && h) a.speech = { at: this.t, m: mouths(text, h.buffer.getChannelData(0), h.buffer.sampleRate) };
-    if (sub) this.sub(NAMES[who], who, text);
+    if (sub) this.sub(this.names[who], who, text);
     await this.wait(len + 0.3); if (h) { try { h.src.stop(); } catch {} } if (a) { a.speech = null; a.mouth = null; a.open = 0; } this.sub();
   }
   async run() {
@@ -162,16 +165,22 @@ export class Prolog {
     const f = this.fix = new Repair(this, job); this.cut(f.shot); this.clock(() => { const m = lerp(from, to, f.part); if (m <= 5 && !first && !this.five) { this.five = this.say('b3'); this.five.catch(() => {}); } return m; }, null, 0, JOBS[job][0]); if (first) this.caption('Przytrzymaj na śrubie i puść w zielonym polu. Klawiatura: spacja.');
     try { await new Promise((ok, no) => { this.cancel = () => no(new Quit()); f.ok = ok; }); this.caption(); await this.wait(0.7); } finally { f.close(); this.fix = null; }
   }
-  // kłykcie trafiają w prawdziwą blachę: wysokość dachu z promienia, dłoń poprawiana o najniższy staw palców
+  // pięść puka kłykciami w prawdziwą blachę: wysokość dachu z promienia, dłoń poprawiana o najniższy punkt skóry
   knocks(k) {
-    const v = this.voice, F = this.F, root = this.g.mesh.root, t0 = this.t, beats = [1.3, 1.85], pole = F.rt.clone().multiplyScalar(-1).add(new THREE.Vector3(0, -0.4, 0)).addScaledVector(F.fw, -0.4), want = new THREE.Vector3(), low = new THREE.Vector3(), p = new THREE.Vector3(), ray = new THREE.Raycaster();
-    const fingers = k.bones.filter((b) => /R.?Finger/.test(b.name)), lowest = () => { low.y = 1e9; for (const b of fingers) if (b.getWorldPosition(p).y < low.y) low.copy(p); return low; };
-    let hits = 0, roof = null; root.updateMatrixWorld(true); const base = root.localToWorld(new THREE.Vector3(0.24, this.ground + 1.12, -0.14));
+    const v = this.voice, F = this.F, root = this.g.mesh.root, t0 = this.t, beats = [1.3, 1.8], V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), pole = F.rt.clone().multiplyScalar(-1).add(V3(0, -0.4, 0)).addScaledVector(F.fw, -0.4), want = V3(), low = V3(), ray = new THREE.Raycaster();
+    root.updateMatrixWorld(true); const base = root.localToWorld(V3(0.3, this.ground + 1.12, -0.14)), y = k.root.rotation.y, ahead = V3(Math.sin(y), 0, Math.cos(y)), right = V3(-ahead.z, 0, ahead.x);
+    const fist = (up, w) => { const a = 0.5 - Math.min(1, up / 0.09) * 0.45; k.reach(want, pole, w); k.palm(ahead.clone().multiplyScalar(Math.cos(a)).add(V3(0, -Math.sin(a), 0)), right, [1.15, 1.75, 1.0], -0.6, w); };
+    const sheet = () => (ray.set(V3(low.x, base.y + 1, low.z), V3(0, -1, 0)), ray.intersectObject(this.car.car, true)[0]?.point.y) ?? base.y;
+    // próba na sucho: jak wysoko nad blachą ma być nadgarstek, kiedy skóra jej dotyka
+    const keep = k.bones.map((b) => b.quaternion.clone()); k.lean(F.fw, 0.3); let hits = 0, lift = 0.1, roof = base.y; for (let i = 0; i < 6; i++) { want.copy(base).y = roof + lift; fist(0, 1); k.handLow(low); roof = sheet(); lift += roof + 0.001 - low.y; } k.bones.forEach((b, i) => b.quaternion.copy(keep[i]));
+    // cień styku: bez niego pięść na lakierze wygląda, jakby wisiała; rośnie i ciemnieje, gdy dłoń schodzi do blachy
+    const c = document.createElement('canvas'); c.width = c.height = 64; { const x = c.getContext('2d'), q = x.createRadialGradient(32, 32, 2, 32, 32, 32); q.addColorStop(0, 'rgba(0,0,0,.95)'); q.addColorStop(0.45, 'rgba(0,0,0,.6)'); q.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = q; x.fillRect(0, 0, 64, 64); }
+    const dark = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.17), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: '#000', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })); dark.rotation.set(-Math.PI / 2, 0, y, 'YXZ'); this.service.group.add(dark); this.dark = dark;
     this.pose = () => {
-      const t = this.t - t0, up = t < 0.5 ? 0.16 : Math.min(0.1, ...beats.map((b) => Math.max(0, Math.abs(t - b) - 0.04) * 0.55)), w = ease(Math.min(1, t / 0.7)) * (t > 2.5 ? Math.max(0, 1 - (t - 2.5) * 2) : 1); want.copy(base).y += 0.1 + up; k.lean(F.fw, 0.3 * w);
-      // pierwszy raz: szuka punktu, w którym palce naprawdę leżą na blasze; potem wystarcza poprawka wysokości
-      if (w > 0.98) for (let i = 0, n = roof === null ? 8 : 3; i < n; i++) { k.reach(want, pole, 1); lowest(); if (n === 8) roof = (ray.set(p.set(low.x, base.y + 1, low.z), new THREE.Vector3(0, -1, 0)), ray.intersectObject(this.car.car, true)[0]?.point.y) ?? base.y; want.y += roof + 0.01 + up - low.y; }
-      k.reach(want, pole, w); this.gap = w > 0.98 ? lowest().y - roof : null; this.at = root.worldToLocal(low.clone()).toArray().map((v) => +v.toFixed(2)).join(); if (hits < 2 && t >= beats[hits]) { hits++; v.knock(); }
+      const t = this.t - t0, up = Math.min(0.09, ...beats.map((b) => Math.max(0, Math.abs(t - b) - 0.035) * 0.8)), w = ease(Math.min(1, t / 0.7)) * (t > 2.5 ? Math.max(0, 1 - (t - 2.5) * 2) : 1); k.lean(F.fw, 0.3 * w); want.copy(base).y = roof + lift + up;
+      fist(up, w); if (w > 0.98) for (let i = 0; i < 2; i++) { k.handLow(low); roof = sheet(); want.y += roof + 0.001 + up - low.y; fist(up, 1); }
+      this.gap = w > 0.98 ? k.handLow(low).y - roof : null; this.at = root.worldToLocal(low.clone()).toArray().map((n) => +n.toFixed(2)).join(); dark.visible = w > 0.5; if (dark.visible) { const m = k.bone(/R_Finger21$/).getWorldPosition(V3()), n = k.bone(/R_Finger3$/).getWorldPosition(V3()); dark.position.set((m.x + n.x) / 2, 0, (m.z + n.z) / 2); dark.parent.worldToLocal(dark.position.setY(roof + 0.003)); dark.scale.setScalar(1 + up * 7); dark.material.opacity = 0.85 * (1 - up / 0.13) * w; }
+      if (hits < 2 && t >= beats[hits]) { hits++; v.knock(); }
     };
   }
   // auto na innym kawałku odcinka, już rozpędzone

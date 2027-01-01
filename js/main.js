@@ -28,6 +28,7 @@ import { readDamage } from './auto/damage.js';
 import { Tutor } from './samouczek.js';
 import { fastest, recordsView } from './rekordy.js';
 import { Lab } from './wyscig/pomiary.js';
+import { SCENES } from './fabula/sceny.js';
 
 const $ = (i) => document.getElementById(i), KEY = 'nastyk.v1', TOUCH = matchMedia('(pointer:coarse)').matches, CALM = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
@@ -70,15 +71,17 @@ async function load(id) {
 $('surf').onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b || b.dataset.s === S.map) return; S.map = S.surf = b.dataset.s; keep(); menu(); load(S.map); };
 $('maps').onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b || b.dataset.m === S.map) return; S.map = b.dataset.m; keep(); menu(); $('maps').querySelector(`[data-m=${S.map}]`).focus({ preventScroll: true }); load(S.map); };
 $('cars').onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; S.car = b.dataset.c; keep(); menu(); $('cars').querySelector(`[data-c="${CSS.escape(S.car)}"]`)?.focus({ preventScroll: true }); if (!g.loading) { g.setCar(proj()); g.wear(modes.before()); } else g.build = proj(); };
-$('fabula').onclick = () => prolog();
 // tryb fabularny ma własny ekran; moduł i postacie wczytują się dopiero na żądanie
-async function prolog() {
-  if (ui !== 'menu') return; snd.unlock(); if (busy) await loading; if (g.loading || ui !== 'menu') return; ui = 'story'; $('menu').hidden = $('panel').hidden = true; g.setGhost(null); g.rivals.clear(); const wait = $('ride'); wait.hidden = false; wait.lastElementChild.textContent = 'Fabuła: prolog';
+$('fabula').onclick = () => (SCENES.length > 1 ? scenes() : tale(SCENES[0]));
+function scenes() { panel(`<h2>Fabuła</h2><div class="rows">${SCENES.map((q, i) => `<button data-scene="${q.id}"><span>${i + 1}. ${q.name}<small>${q.note}${db.story?.[q.id] ? ', ukończone' : ''}</small></span><svg class="chev" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8"/></svg></button>`).join('')}</div><div class="btns"><button data-a="close">Zamknij</button></div>`); }
+$('card').addEventListener('click', (e) => { const id = e.target.closest('[data-scene]')?.dataset.scene, q = SCENES.find((x) => x.id === id); if (q) { $('panel').hidden = true; tale(q); } });
+async function tale(scene) {
+  if (ui !== 'menu') return; snd.unlock(); if (busy) await loading; if (g.loading || ui !== 'menu') return; ui = 'story'; $('menu').hidden = $('panel').hidden = true; g.setGhost(null); g.rivals.clear(); const wait = $('ride'), name = scene.name; wait.hidden = false; wait.lastElementChild.textContent = name;
   const back = () => { wait.hidden = true; if (ui !== 'story') return; if (!g.loading) g.setCar(proj()); snd.setVol(S.vol); toMenu(); load(modes.want()); };
   try {
-    const { Prolog } = await import('./fabula/prolog.js'); await load('bory2'); const story = new Prolog({ g, snd, onExit: back, io: { pad: TOUCH, view: () => S.view, input: (C, dt) => g.input(C, dt), describe, touch: (on) => { inp.st = 0; $('touch').hidden = !(on && TOUCH); $('to').hidden = on; document.body.classList.toggle('touch', on && TOUCH); } } }); story.onDone = (r) => { db.story = { ...db.story, prologue: r }; keep(); };
-    await story.open((p) => { wait.lastElementChild.textContent = `Fabuła: prolog ${Math.round(p * 100)}%`; }); wait.hidden = true;
-  } catch (e) { console.error(e); g.story?.close(); back(); note('Nie udało się wczytać prologu', '', 3000); }
+    const Story = await scene.load(); await load(scene.map); const story = new Story({ g, snd, onExit: back, was: db.story, io: { pad: TOUCH, view: () => S.view, input: (C, dt) => g.input(C, dt), describe, touch: (on) => { inp.st = 0; $('touch').hidden = !(on && TOUCH); $('to').hidden = on; document.body.classList.toggle('touch', on && TOUCH); } } }); story.onDone = (r) => { db.story = { ...db.story, [scene.id]: r }; keep(); };
+    await story.open((p) => { wait.lastElementChild.textContent = `${name} ${Math.round(p * 100)}%`; }); wait.hidden = true;
+  } catch (e) { console.error(e); g.story?.close(); back(); note('Nie udało się wczytać sceny', '', 3000); }
 }
 $('togarage').onclick = () => garage(); function garage(tab) { if (g.loading || busy) return; snd.unlock(); ui = 'garage'; $('menu').hidden = $('panel').hidden = true; g.setGhost(null); place(); shop.open(); if (tab) shop.nav(tab); }
 $('lvl').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; S.lvl = b.dataset.v; keep(); menu(); };
@@ -239,7 +242,8 @@ const inp = new Input((a) => {
   if (ui !== 'race') return; if (a === 'reset') g.reset(); if (a === 'cam') view(g.view === 3 ? S.ext : (g.view + 1) % 3); if (a === 'views') view((g.view + 1) % 4); if (a === 'cockpit') view(g.view === 3 ? S.ext : 3);
   if (a === 'auto') { gearbox(!S.man); toast(S.man ? 'Skrzynia ręczna: C w dół, V w górę' : 'Skrzynia automatyczna'); } if (a === 'up' || a === 'down') shift(a === 'up' ? 1 : -1); if (a === 'restart') again();
 });
-g.input = (C, dt) => { const i = inp.read(C, dt); i.me = 1; C.revs = i.gas; tutor.see(i); const l = LEVELS[S.lvl]; if (l.follow) i.key = i.steer; i.steer = assistSteer(C, i.steer, l); return g.mode === 'race' && prof ? assistBrake(C, i, prof, l.brake) : i; };
+g.input = (C, dt) => { const i = inp.read(C, dt); i.me = 1; C.revs = i.gas; tutor.see(i); const l = LEVELS[g.mode === 'fabula' ? 'hard' : S.lvl]; if (l.follow)   /* fabuła zawsze bez pomocy, niezależnie od menu */
+   i.key = i.steer; i.steer = assistSteer(C, i.steer, l); return g.mode === 'race' && prof ? assistBrake(C, i, prof, l.brake) : i; };
 let prof = null; function helper() { prof = LEVELS[S.lvl].brake && g.T && !g.roam && !g.T.loop ? speedProfile(g.T, g.car.spec) : null; }
 const view = (v) => { g.view = S.view = v; if (v < 3) S.ext = v; keep(); };
 const gearbox = (on) => { S.man = g.stick = on; $('tu').hidden = $('td').hidden = !on; keep(); };
@@ -271,4 +275,4 @@ const tutor = g.tutor = new Tutor({ g, db, S, inp, snd, fresh, touch: TOUCH, ui:
 // napisy na autach i banerach rysuje canvas, więc krój musi być gotowy wcześniej
 const fonts = Promise.race([Promise.all(['700', '800'].map((w) => document.fonts.load(`${w} 40px "Saira Extra Condensed"`, 'ŁOŚ 15'))).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]); fonts.then(() => load(modes.want()));
 let last = performance.now(); function loop(now) { requestAnimationFrame(loop); if (g.manual) return; const dt = (now - last) / 1000; last = now; step(dt); }
-let fpsT = 0, engSpec = null; function step(dt) { if (g.fps && (fpsT += dt) > 0.5) { fpsT = 0; const i = g.r.info.render; $('fps').textContent = `${Math.round(1000 / g.frames.ms)} kl./s, poziom ${g.step0}, gęstość ${Math.round(g.dyn * g.q.scale * 100)}%, ${g.gpu?.ms ? `karta ${pl(g.gpu.ms, 1)} ms, ` : ''}${i.calls} wywołań, ${Math.round(i.triangles / 1000)} tys. trójkątów`; } inp.poll(); g.frame(dt); modes.frame(performance.now()); tutor.frame(dt); if (g.car && !g.loading) { if (ui === 'race' && g.mode !== 'pause') hud(); if (ui === 'garage' || ui === 'walk') { shop.frame(dt); if (shop.ear.frame(dt)) engSpec = null; else if (g.garage.spec !== engSpec) snd.engine(engSpec = g.garage.spec); } if (!shop.ear.C) snd.update(g.car, g.mode === 'garage' && g.garage.rev > 0 && g.garage.rev < 2.6 ? 'count' : g.story?.drive && !g.story.drive.over ? 'race' : g.mode, g.mode === 'pause' || !!g.story?.drive?.paused); } } g.step = step; requestAnimationFrame(loop);
+let fpsT = 0, engSpec = null; function step(dt) { if (g.fps && (fpsT += dt) > 0.5) { fpsT = 0; const i = g.r.info.render; $('fps').textContent = `${Math.round(1000 / g.frames.ms)} kl./s, poziom ${g.step0}, gęstość ${Math.round(g.dyn * g.q.scale * 100)}%, ${g.gpu?.ms ? `karta ${pl(g.gpu.ms, 1)} ms, ` : ''}${i.calls} wywołań, ${Math.round(i.triangles / 1000)} tys. trójkątów`; } inp.poll(); g.frame(dt); modes.frame(performance.now()); tutor.frame(dt); if (g.car && !g.loading) { if (ui === 'race' && g.mode !== 'pause') hud(); if (ui === 'garage' || ui === 'walk') { shop.frame(dt); if (shop.ear.frame(dt)) engSpec = null; else if (g.garage.spec !== engSpec) snd.engine(engSpec = g.garage.spec); } if (!shop.ear.C) snd.update(g.car, g.mode === 'garage' && g.garage.rev > 0 && g.garage.rev < 2.6 ? 'count' : g.story?.drive && !g.story.drive.over ? 'race' : g.story?.running ? 'count' : g.mode, g.mode === 'pause' || !!g.story?.drive?.paused); } } g.step = step; requestAnimationFrame(loop);

@@ -383,3 +383,35 @@ body p.fx { margin: 5px 0 0; font-size: 12px; opacity: .72; }
 body.touch #story.jazda .bar{bottom:auto;top:132px}
 #story .bar{position:absolute;right:16px;bottom:12px;display:flex;gap:8px;pointer-events:auto}
 #story .bar button{opacity:.75}
+#story .sub.hania{--who:#e58fb0}#story .sub.gospodarz{--who:#a8b46a}#story .sub.weterynarz{--who:#6fc4a8}
+/* scena „Auto po powodzi” */
+#story .gazeta{position:absolute;left:50%;top:50%;width:min(640px,88vw);padding:26px 34px 34px;background:#d9d2bd;color:#1a1814;font-family:Georgia,"Times New Roman",serif;opacity:0;transform:translate(-50%,-44%) rotate(-5deg) scale(.94);transition:opacity .35s ease-out,transform .7s cubic-bezier(.16,1,.3,1);clip-path:polygon(0 1%,38% 0,71% 1.4%,100% 0,99.4% 52%,100% 98%,64% 100%,22% 98.8%,0 100%,.8% 40%)}
+#story .gazeta.on{opacity:1;transform:translate(-50%,-50%) rotate(-2deg)}
+#story .gz-top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px double #1a1814;padding-bottom:8px;font-size:17px}
+#story .gz-top b{font-size:25px}
+#story .gazeta h2{margin:20px 0 12px;font-size:clamp(36px,7.2vw,60px);line-height:1;letter-spacing:-.02em}
+#story .gazeta p{margin:0;font-size:clamp(18px,2.6vw,22px);line-height:1.4}
+#story .wash,#story .crank{position:absolute;left:50%;bottom:max(5%,60px);transform:translateX(-50%);display:flex;align-items:center;gap:16px;background:#14161be6;padding:10px 22px;font-size:24px;clip-path:polygon(0 0,98% 0,100% 100%,2% 100%)}
+#story .tank{width:min(34vw,260px);height:12px;background:#3a3d44;overflow:hidden}
+#story .tank i{display:block;height:100%;background:#f6c420;transform-origin:left;transform:scaleX(0)}
+#story .wash b{min-width:3.2ch;text-align:right;font-variant-numeric:tabular-nums}
+#story .crank .go{pointer-events:auto;font-size:24px;white-space:nowrap;touch-action:none;margin:0}
+#story .crank.low .tank i{background:#e4452c}
+#story .listy{position:absolute;left:20px;top:20px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;width:236px}
+#story .listy li{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#e8e2d0;color:#14161b;padding:5px 14px 7px 12px;opacity:.62;clip-path:polygon(0 0,100% 0,97% 100%,0 100%)}
+#story .listy li.now{opacity:1;border-left:8px solid #f08a28}
+#story .listy b{display:block;font-size:23px;line-height:1.05}
+#story .listy small{display:block;font-size:16px;color:#4d4a42}
+#story .listy em{font-style:normal;font-weight:700;font-size:17px;color:#1e3c96;transform:rotate(-6deg)}
+#story .mark{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;opacity:0;transition:opacity .2s;will-change:transform}
+#story .mark.on{opacity:1}
+#story .mark i{width:44px;height:29px;background:linear-gradient(to bottom right,transparent 49%,#14161b 49% 53%,transparent 53%) 0 0/50% 62% no-repeat,linear-gradient(to bottom left,transparent 49%,#14161b 49% 53%,transparent 53%) 100% 0/50% 62% no-repeat,#f6c420}
+#story .mark b{order:-1;font-size:22px;text-shadow:0 2px 6px #000}
+#story .kart dl{display:grid;grid-template-columns:1fr auto;margin:4px 0;font-size:23px}
+#story .kart dt,#story .kart dd{margin:0;padding:7px 0;border-bottom:1px solid #3a3d44}
+#story .kart dd{color:#f6c420;font-weight:700}
+#story .kart .cred{font-size:16px;color:#a6a6ad}
+@media(max-width:760px){#story .listy{width:150px;top:12px;left:12px}#story .listy small{display:none}#story .listy b{font-size:19px}#story .listy em{font-size:14px}}
+@media(prefers-reduced-motion:reduce){#story .gazeta{transition:opacity .2s;transform:translate(-50%,-50%) rotate(-2deg)}}
+#story .box .go{font-size:26px;padding:10px 18px 12px}
+#story.praca .cap{bottom:max(calc(5% + 76px),136px)}

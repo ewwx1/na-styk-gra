@@ -27,7 +27,10 @@ export function buildProps(T, L, world, uniforms, tex) {
 
   const arches = [], q0 = (s) => s;
   // --- łuki startu i mety: dmuchane ---
+  // zwykły dzień poza rajdem (map.plain): bez łuków, bramek, tablic, banerów i kibiców
+  const plain = !!T.map.plain;
   const archAt = (s, row, k) => {
+    if (plain) return;
     const c = cell(s), hw = T.pointAt(s, 0, {}).w + 1.5, L0 = at(s, -hw), R0 = at(s, hw), h = 5.1, yb = Math.min(L0.y, R0.y), n = 9, pts = [];
     pts.push([L0.x, L0.y - 0.3, L0.z]); for (let i = 0; i <= n; i++) { const t = i / n, a = Math.PI * (1 - t), u = 0.5 - Math.cos(a) * -0.5; const X = lerp(L0.x, R0.x, 0.5 + 0.5 * Math.cos(a) * 1), Z = lerp(L0.z, R0.z, 0.5 + 0.5 * Math.cos(a)); const e = Math.pow(Math.sin(a), 0.42); pts.push([X, yb + 1.6 + (h - 1.6) * e, Z]); } pts.push([R0.x, R0.y - 0.3, R0.z]);
     arches.push([pts, k, q0(s)]);
@@ -42,16 +45,16 @@ export function buildProps(T, L, world, uniforms, tex) {
   const fm = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 });
   fm.onBeforeCompile = (s) => { s.uniforms.uT = uniforms.uT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float fw=smoothstep(.02,.6,position.x)*step(.94,position.y); transformed.z+=sin(uT*6.+position.y*3.+modelMatrix[3].x)*.13*fw;'); };
   const gA = flagG('#ff5a1f'), gB = flagG('#1f8fd6'), posts = [];
-  T.gates.forEach((g, gi) => g.posts.forEach((p, i) => { const m = new THREE.Mesh(i ? gB : gA, fm); m.position.set(p.x, p.y - 0.02, p.z); m.rotation.y = g.h + (i ? Math.PI : 0) ; m.castShadow = true; grp.add(m); posts.push({ m, home: m.position.clone(), ry: m.rotation.y, down: false, v: new THREE.Vector3(), w: new THREE.Vector3(), t: 0 }); }));
+  if (!plain) T.gates.forEach((g, gi) => g.posts.forEach((p, i) => { const m = new THREE.Mesh(i ? gB : gA, fm); m.position.set(p.x, p.y - 0.02, p.z); m.rotation.y = g.h + (i ? Math.PI : 0) ; m.castShadow = true; grp.add(m); posts.push({ m, home: m.position.clone(), ry: m.rotation.y, down: false, v: new THREE.Vector3(), w: new THREE.Vector3(), t: 0 }); }));
 
   // --- zakręty: tablice po zewnętrznej, bele, kibice ---
   const people = [], P = {}; let gid = 0;
-  const crowd = (s, side, n, spread = 16) => { gid++;
+  const crowd = (s, side, n, spread = 16) => { if (plain) return; gid++;
     for (let i = 0; i < n; i++) { const r = hash2(i, Math.round(s), 5), r2 = hash2(i, Math.round(s), 6), ss = s + (r - 0.5) * spread, q = T.pointAt(ss, 0, {}), d = side * (q.w + 4.6 + r2 * 3.4 + (i % 3) * 0.5), p = at(ss, d); T.project(p.x, p.z, P); if (Math.abs(P.d) < P.w + 3.4) continue; people.push({ x: p.x, y: p.y, z: p.z, h: q.h + side * (-Math.PI / 2) * -1 + (hash2(i, Math.round(s), 8) - 0.5), r, ox: 0, oz: 0, g: gid }); }
     // taśma na palikach
     const c = cell(s); let prev = null; for (let k = 0; k <= 6; k++) { const ss = s - spread / 2 - 2 + (k * (spread + 4)) / 6, q = T.pointAt(ss, 0, {}), p = at(ss, side * (q.w + 3.6)); c.g.tube([p.x, p.y - 0.2, p.z], [p.x, p.y + 1.05, p.z], 0.035, 0.03, 4, '#7a5c40'); if (prev) for (let u = 0; u < 6; u++) { const a = u / 6, b = (u + 1) / 6, sag = (t) => -0.16 * Math.sin(t * Math.PI), Y = (t) => lerp(prev.y, p.y, t) + 0.92 + sag(t), X = (t) => lerp(prev.x, p.x, t), Z = (t) => lerp(prev.z, p.z, t), k2 = u % 2 ? '#e4322a' : '#fbf8f0'; c.g.quad([X(a), Y(a), Z(a)], [X(b), Y(b), Z(b)], [X(b), Y(b) + 0.11, Z(b)], [X(a), Y(a) + 0.11, Z(a)], k2).quad([X(b), Y(b), Z(b)], [X(a), Y(a), Z(a)], [X(a), Y(a) + 0.11, Z(a)], [X(b), Y(b) + 0.11, Z(b)], k2); } prev = p; }
   };
-  T.notes.forEach((n, i) => {
+  if (!plain) T.notes.forEach((n, i) => {
     if (n.type === 'turn' && n.sev <= 4) {
       const out = -n.dir, mid = (n.s + n.e) / 2, k = n.sev <= 1 ? 5 : n.sev === 2 ? 4 : 3;
       for (let j = 0; j < k; j++) { const s = lerp(n.s + 8, n.e - 4, (j + 0.5) / k), q = T.pointAt(s, 0, {}); if (T.surf[Math.round(s)]) continue; const d = out * (q.w + 2.5), p = at(s, d), rx = -Math.cos(q.h + 0.0), rz = Math.sin(q.h), look = q.h, w = 0.85;
@@ -67,7 +70,7 @@ export function buildProps(T, L, world, uniforms, tex) {
   crowd(T.startS + 14, 1, 18, 30); crowd(T.startS + 12, -1, 14, 26); if (!T.loop) { crowd(T.finishS - 6, 1, 22, 34); crowd(T.finishS - 4, -1, 18, 30); }
 
   // --- banery sponsorów przy bramkach i mecie ---
-  let bi = 0; const banner = (s, side, len = 6) => { const q = T.pointAt(s, 0, {}); if (T.surf[Math.round(s)] || T.notes.some((n) => n.type === 'turn' && n.sev <= 4 && s > n.s - 6 && s < n.e + 14) || people.some((p) => Math.hypot(p.x - at(s, side * (q.w + 2.7)).x, p.z - at(s, side * (q.w + 2.7)).z) < 7)) return; const a = at(s - len / 2, side * (T.pointAt(s - len / 2, 0, {}).w + 2.7)), b = at(s + len / 2, side * (T.pointAt(s + len / 2, 0, {}).w + 2.7)), c = cell(s); const [l, r] = side > 0 ? [b, a] : [a, b]; const fl = side > 0; panel(c.t, [(fl ? r : l).x, (fl ? r : l).y, (fl ? r : l).z], [(fl ? l : r).x, (fl ? l : r).y, (fl ? l : r).z], 0.12, 0.95, bi++ % 6); for (const p of [a, b]) c.g.tube([p.x, p.y - 0.3, p.z], [p.x, p.y + 1.02, p.z], 0.04, 0.04, 4, '#5b5f66'); };
+  let bi = 0; const banner = (s, side, len = 6) => { if (plain) return; const q = T.pointAt(s, 0, {}); if (T.surf[Math.round(s)] || T.notes.some((n) => n.type === 'turn' && n.sev <= 4 && s > n.s - 6 && s < n.e + 14) || people.some((p) => Math.hypot(p.x - at(s, side * (q.w + 2.7)).x, p.z - at(s, side * (q.w + 2.7)).z) < 7)) return; const a = at(s - len / 2, side * (T.pointAt(s - len / 2, 0, {}).w + 2.7)), b = at(s + len / 2, side * (T.pointAt(s + len / 2, 0, {}).w + 2.7)), c = cell(s); const [l, r] = side > 0 ? [b, a] : [a, b]; const fl = side > 0; panel(c.t, [(fl ? r : l).x, (fl ? r : l).y, (fl ? r : l).z], [(fl ? l : r).x, (fl ? l : r).y, (fl ? l : r).z], 0.12, 0.95, bi++ % 6); for (const p of [a, b]) c.g.tube([p.x, p.y - 0.3, p.z], [p.x, p.y + 1.02, p.z], 0.04, 0.04, 4, '#5b5f66'); };
   T.gates.forEach((g, i) => { if (!g.finish) { banner(g.s + 13, i % 2 ? 1 : -1); if (i % 3 === 0) banner(g.s + 20.5, i % 2 ? 1 : -1); } });
   for (let i = 0; i < 4; i++) { if (!T.loop) { banner(T.finishS - 34 + i * 7, 1); banner(T.finishS - 34 + i * 7, -1); } banner(T.startS + 26 + i * 7, i % 2 ? 1 : -1); }
 
